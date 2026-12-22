@@ -7,7 +7,9 @@ defmodule ExSystolic do
   (PEs). Data pulses through a grid of simple processors in a regular
   rhythm, like blood through a heart.
 
-  This is not a spreadsheet engine, a DAG executor, or a reactive system.
+  Clocked grids remain the core model. v0.3.0 also evaluates directed
+  acyclic graphs incrementally. This is not a spreadsheet engine, a
+  reactive workflow system, or a general DAG orchestrator.
 
   ## Architecture
 
@@ -57,6 +59,9 @@ defmodule ExSystolic do
   | `ExSystolic.Grid` | Coordinate geometry and neighbour lookups |
   | `ExSystolic.Space` | Pluggable space / topology behaviour |
   | `ExSystolic.Space.Grid2D` | Default 2D rectangular space implementation |
+  | `ExSystolic.Space.Graph` | Directed acyclic graph topology |
+  | `ExSystolic.IncrementalPE` | Behaviour for incremental graph PEs |
+  | `ExSystolic.Incremental` | Deterministic incremental epoch engine |
   | `ExSystolic.Link` | FIFO communication channels between PE ports |
   | `ExSystolic.PE` | Behaviour for processing elements; `value/2`, `present?/2` helpers |
   | `ExSystolic.PE.MAC` | Multiply-accumulate PE |

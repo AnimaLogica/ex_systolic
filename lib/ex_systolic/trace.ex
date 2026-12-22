@@ -52,7 +52,7 @@ defmodule ExSystolic.Trace do
 
     @type t :: %__MODULE__{
             tick: non_neg_integer(),
-            coord: ExSystolic.Grid.coord(),
+            coord: ExSystolic.Space.coord(),
             inputs: map(),
             outputs: map(),
             state_before: term(),
@@ -141,7 +141,7 @@ defmodule ExSystolic.Trace do
       [0, 1]
 
   """
-  @spec for_coord(t(), ExSystolic.Grid.coord()) :: [event()]
+  @spec for_coord(t(), ExSystolic.Space.coord()) :: [event()]
   def for_coord(%__MODULE__{events: events}, coord) do
     events
     |> Enum.filter(&(&1.coord == coord))

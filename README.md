@@ -2,13 +2,18 @@
 
 A BEAM-native systolic array simulator -- a **clocked spatial dataflow simulator** with explicit time (ticks), explicit data movement (links), and local processing elements (PEs).
 
-[![Hex.pm](https://img.shields.io/hexpm/v/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
-[![Hex.pm](https://img.shields.io/hexpm/dt/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
-[![Hex.pm](https://img.shields.io/hexpm/l/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
-[![HexDocs.pm](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/ex_systolic)
+[![CI](https://github.com/thanos/ex_systolic/actions/workflows/ci.yml/badge.svg)](https://github.com/thanos/ex_systolic/actions/workflows/ci.yml)
+[![Module Version](https://img.shields.io/hexpm/v/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
+[![Hex Docs](https://img.shields.io/badge/hexdocs-passing-blue.svg)](https://hexdocs.pm/ex_systolic)
+[![Total Download](https://img.shields.io/hexpm/dt/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
+[![License](https://img.shields.io/hexpm/l/ex_systolic.svg)](https://github.com/thanos/ex_systolic/blob/main/LICENSE)
 [![Coverage Status](https://coveralls.io/repos/github/thanos/ex_systolic/badge.svg?branch=main)](https://coveralls.io/github/thanos/ex_systolic?branch=main)
+[![Last Updated](https://img.shields.io/github/last-commit/thanos/ex_systolic.svg)](https://github.com/thanos/ex_systolic/commits/main)
+[![Elixir](https://img.shields.io/badge/elixir-~%3E%201.18-purple.svg)](https://elixir-lang.org)
 
-This is not a spreadsheet engine, a DAG executor, or a reactive system. This is a systolic array: data pulses through a grid of simple processors in a regular rhythm, like blood through a heart.
+This is a systolic array: data pulses through local processors in a regular rhythm, like blood through a heart. v0.3.0 also supports deterministic incremental evaluation of directed acyclic graphs. It is not a spreadsheet engine, a reactive workflow system, or a general DAG orchestrator.
+
+The executable finance notebook is [`notebooks/positions_and_pnl.livemd`](notebooks/positions_and_pnl.livemd). It runs from a clone of this repository.
 
 ---
 
@@ -105,7 +110,7 @@ Add `ex_systolic` to your dependencies:
 ```elixir
 def deps do
   [
-    {:ex_systolic, "~> 0.2.0"}
+    {:ex_systolic, "~> 0.3.0"}
   ]
 end
 ```
@@ -346,6 +351,9 @@ Each PE is a pure state machine. Each link is a FIFO buffer. The clock drives ex
 | `ExSystolic.Grid` | Coordinate geometry and neighbour lookups |
 | `ExSystolic.Space` | Pluggable space / topology behaviour |
 | `ExSystolic.Space.Grid2D` | Default 2D rectangular space implementation |
+| `ExSystolic.Space.Graph` | Directed acyclic graph topology |
+| `ExSystolic.IncrementalPE` | Behaviour for incremental graph PEs |
+| `ExSystolic.Incremental` | Deterministic incremental epoch engine |
 | `ExSystolic.Link` | FIFO communication channels between PE ports |
 | `ExSystolic.PE` | Behaviour for processing elements; `value/2`, `present?/2` helpers |
 | `ExSystolic.PE.MAC` | Multiply-accumulate PE |
@@ -418,50 +426,42 @@ The PE does not know where it is in the array (the `context` map provides `coord
 
 ---
 
+## Tutorials
+
+- [Building a Graph](docs/tutorials/building_a_graph.md)
+- [Incremental Evaluation and Epochs](docs/tutorials/incremental_evaluation_and_epochs.md)
+- [Building Financial PEs](docs/tutorials/building_financial_pes.md)
+- [Reading Traces and Measuring Your Graph](docs/tutorials/reading_traces_and_measuring.md)
+
 ## Roadmap
 
-### Phase 1: Interpreted Backend (v0.1.0)
+### v0.3.0 — Deterministic graph dataflow
 
-- Single BEAM process, fully deterministic
-- MAC PE, GEMM example, trace recording
-- 95%+ test coverage, property-based testing
+- Engine repairs for fan-out, latency, and graph construction
+- `ExSystolic.Space.Graph`
+- Incremental epochs in the interpreted backend
+- Finance positions and P&L example
 
-### Phase 2: Parallel Backend & Space Abstraction (v0.2.0)
+### v0.4.0 — Partitioned graphs
 
-- Tile-based parallel backend via `Task.Supervisor` or `Poolex` worker pool
-- Pluggable `ExSystolic.Space` behaviour with `Grid2D` default
-- `Backend.LinkOps` shared link operations (eliminates triple-duplicated code)
-- Cross-backend determinism proven by conformance tests
-- 185 tests + 34 doctests, 98.4% coverage
-- Full code review with 80 findings addressed (70% fixed, 18% partially fixed)
+- Deterministic graph partitioning
+- Concurrent evaluation of independent nodes
+- Barrier per topological level
+- Worker failure handling
+- Output and trace equality with the interpreted engine
+- Sampled tracing and trace sinks
 
-### Phase 3: Semi-ring Abstraction
+### v0.5.0 — Algebraic and sparse computation
 
-- Extract `*` and `+` from the MAC PE into a configurable semi-ring module
-- Boolean semi-ring (AND/OR) for reachability
-- Tropical semi-ring (+/min) for shortest paths
-- Custom semi-rings via user-defined modules
+- Semirings, sparse inputs, reachability, shortest paths
 
-### Phase 3: Sparse Data & GraphBLAS Compliance
+### v0.6.0 — Hierarchical dataflow
 
-- Zero-skipping: PEs skip ticks when inputs are empty
-- Sparse matrix representations
-- Compressed sparse column/row input streams
-- GraphBLAS-compatible API surface
+- Subgraph composition, account and portfolio hierarchies
 
-### Phase 4: Alternative Backends
+### v0.7.0 — High-performance execution
 
-- Multi-process backend with per-PE GenServers
-- Native backend via NIF for performance-critical paths
-- GPU backend via Nx/XLA for large arrays
-- Streaming trace sink (file, ETS, or process)
-
-### Phase 5: Tooling & Visualisation
-
-- Livebook integration with animated tick visualisation
-- ASCII/Unicode grid renderer for terminal output
-- Performance benchmarks vs. naive matrix multiply
-- Heatmap rendering of PE state over time
+- Locality, and native or Nx acceleration where justified
 
 ---
 
@@ -495,7 +495,7 @@ The PE does not know where it is in the array (the `context` map provides `coord
 ```elixir
 def deps do
   [
-    {:ex_systolic, "~> 0.2.0"}
+    {:ex_systolic, "~> 0.3.0"}
   ]
 end
 ```

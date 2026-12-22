@@ -1,5 +1,18 @@
 # Introduction to Systolic Arrays
 
+## Section
+
+```elixir
+System.delete_env("HEX_API_KEY")
+
+Mix.install([
+  {:ex_systolic, path: Path.expand("..", __DIR__)}
+])
+```
+
+This notebook runs from a clone of the repository. It loads ExSystolic
+by local path.
+
 ## Systolic Arrays in 60 Seconds
 
 A **systolic array** is a grid of simple processors (called *processing elements* or PEs) connected by communication channels (*links*). Data flows through the array like blood through a heart -- hence the name "systolic."
@@ -8,33 +21,35 @@ Every PE executes the same simple operation every **clock tick**. Data arrives f
 
 This makes systolic arrays:
 
-- **Deterministic** -- same inputs, same outputs, always
-- **Predictable** -- execution time is known in advance
-- **Composable** -- the same PE can tile across arbitrarily large grids
+* **Deterministic** -- same inputs, same outputs, always
+* **Predictable** -- execution time is known in advance
+* **Composable** -- the same PE can tile across arbitrarily large grids
 
 ## The Key Abstractions
 
-| Concept | What it is | ex_systolic module |
-|---------|-----------|-------------------|
-| Grid | The coordinate geometry | `ExSystolic.Grid` |
-| Space | Pluggable topology / neighbour semantics | `ExSystolic.Space` + implementations like `ExSystolic.Space.Grid2D` |
-| PE | A stateful step function | `ExSystolic.PE` (behaviour) |
-| Link | A FIFO buffer between ports | `ExSystolic.Link` |
-| Array | A grid/space + PEs + links | `ExSystolic.Array` |
-| Clock | Drives tick-by-tick execution | `ExSystolic.Clock` |
-| Trace | Records every PE step | `ExSystolic.Trace` |
+| Concept | What it is                               | ex_systolic module                                                  |
+| ------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| Grid    | The coordinate geometry                  | `ExSystolic.Grid`                                                   |
+| Space   | Pluggable topology / neighbour semantics | `ExSystolic.Space` + implementations like `ExSystolic.Space.Grid2D` |
+| PE      | A stateful step function                 | `ExSystolic.PE` (behaviour)                                         |
+| Link    | A FIFO buffer between ports              | `ExSystolic.Link`                                                   |
+| Array   | A grid/space + PEs + links               | `ExSystolic.Array`                                                  |
+| Clock   | Drives tick-by-tick execution            | `ExSystolic.Clock`                                                  |
+| Trace   | Records every PE step                    | `ExSystolic.Trace`                                                  |
 
 ## Tick Semantics
 
 Each tick follows this **strict** order:
 
-1. **INJECT** -- external input streams push one value into each boundary link
-2. **READ** -- every PE reads its input links (FIFO, from previous tick)
-3. **EXECUTE** -- every PE runs its `step/4` function (pure)
-4. **WRITE** -- every PE writes outputs to its output links (for next tick)
-5. **RECORD** -- trace events are appended (if tracing is enabled)
+1. **ADVANCE** -- in-flight link latency moves one step toward the readable buffer
+2. **INJECT** -- external input streams push one value into each boundary link
+3. **READ** -- every PE reads its input links (FIFO, from previous tick)
+4. **EXECUTE** -- every PE runs its `step/4` function (pure)
+5. **COLLECT** -- every PE output is gathered
+6. **WRITE** -- every PE writes outputs to its output links (for next tick)
+7. **RECORD** -- trace events are appended (if tracing is enabled)
 
-This order guarantees that no PE ever reads data produced in the same tick. Reads always see the state left by the *previous* tick.
+This order guarantees that no PE ever reads data produced in the same tick. Reads always see the state left by the *previous* tick. With the default latency of 1, a value written by a PE at tick T is readable at tick T+1. An external input injected on a latency-1 boundary link is readable on the same tick.
 
 ---
 
@@ -68,57 +83,68 @@ array =
 
 We feed row data from the west and column data from the north. For a 2x2 GEMM with:
 
-- A = [[1, 2], [3, 4]] (west input)
-- B = [[5, 6], [7, 8]] (north input)
+* A = [[1, 2], [3, 4]] (west input)
+* B = [[5, 6], [7, 8]] (north input)
 
 The input streams are **skewed** so data arrives at each PE at the right time:
 
 ### West streams (rows of A, entering at column 0):
 
 | Stream target | Tick 0 | Tick 1 | Tick 2 | Tick 3 | Tick 4 |
-|--------------|--------|--------|--------|--------|--------|
-| (0,0):west | 1 | 2 | 0 | 0 | 0 |
-| (1,0):west | 0 | 3 | 4 | 0 | 0 |
+| ------------- | ------ | ------ | ------ | ------ | ------ |
+| (0,0):west    | 1      | 2      | 0      | 0      | 0      |
+| (1,0):west    | 0      | 3      | 4      | 0      | 0      |
 
 ### North streams (columns of B, entering at row 0):
 
 | Stream target | Tick 0 | Tick 1 | Tick 2 | Tick 3 | Tick 4 |
-|--------------|--------|--------|--------|--------|--------|
-| (0,0):north | 5 | 7 | 0 | 0 | 0 |
-| (0,1):north | 0 | 6 | 8 | 0 | 0 |
+| ------------- | ------ | ------ | ------ | ------ | ------ |
+| (0,0):north   | 5      | 7      | 0      | 0      | 0      |
+| (0,1):north   | 0      | 6      | 8      | 0      | 0      |
 
 ### Tick-by-tick execution:
 
+These values match the engine trace for this example.
+
 **Tick 0:**
-- PE(0,0): west=1, north=5 -> acc = 0 + 1*5 = 5; forward east=1, south=5
-- PE(0,1): west=:empty, north=:empty -> acc = 0
-- PE(1,0): west=:empty, north=:empty -> acc = 0
-- PE(1,1): west=:empty, north=:empty -> acc = 0
+
+* PE(0,0): west=1, north=5 -> acc = 0 + 1*5 = 5; forward east=1, south=5
+* PE(0,1): west=:empty, north=0 -> acc = 0
+* PE(1,0): west=0, north=:empty -> acc = 0
+* PE(1,1): west=:empty, north=:empty -> acc = 0
 
 **Tick 1:**
-- PE(0,0): west=2, north=7 -> acc = 5 + 2*7 = 19; forward east=2, south=7
-- PE(0,1): west=1 (from PE(0,0)), north=:empty -> acc = 0; forward east=1
-- PE(1,0): west=3, north=5 (from PE(0,0)) -> acc = 0 + 3*5 = 15; forward east=3, south=5
-- PE(1,1): west=:empty, north=:empty -> acc = 0
+
+* PE(0,0): west=2, north=7 -> acc = 5 + 2*7 = 19; forward east=2, south=7
+* PE(0,1): west=1 (from PE(0,0)), north=6 -> acc = 0 + 1*6 = 6; forward east=1, south=6
+* PE(1,0): west=3, north=5 (from PE(0,0)) -> acc = 0 + 3*5 = 15; forward east=3, south=5
+* PE(1,1): west=0, north=0 -> acc = 0
 
 **Tick 2:**
-- PE(0,0): west=0, north=0 -> acc = 19 (no change)
-- PE(0,1): west=2, north=6 -> acc = 0 + 2*6 = 12; forward east=2, south=6
-- PE(1,0): west=4, north=7 -> acc = 15 + 4*7 = 43; forward east=4, south=7
-- PE(1,1): west=3 (from PE(1,0)), north=5 (from PE(0,1)) -> acc = 0 + 3*5 = 15
+
+* PE(0,0): west=0, north=0 -> acc = 19 (no change)
+* PE(0,1): west=2, north=8 -> acc = 6 + 2*8 = 22; forward east=2, south=8
+* PE(1,0): west=4, north=7 -> acc = 15 + 4*7 = 43; forward east=4, south=7
+* PE(1,1): west=3 (from PE(1,0)), north=6 (from PE(0,1)) -> acc = 0 + 3*6 = 18
 
 **Tick 3:**
-- PE(1,1): west=4, north=6 -> acc = 15 + 4*6 = 39; forward east=4, south=6
 
-Wait -- this doesn't look right for 2x2 GEMM. Let me just run it:
+* PE(1,1): west=4, north=8 -> acc = 18 + 4*8 = 50
+
+**Tick 4:**
+
+* Every PE reads trailing zeros. The accumulators stay at `[[19, 22], [43, 50]]`.
 
 ```elixir
 alias ExSystolic.Examples.GEMM
 
-A = [[1, 2], [3, 4]]
-B = [[5, 6], [7, 8]]
+a = [[1, 2], [3, 4]]
+b = [[5, 6], [7, 8]]
 
-GEMM.run(A, B)
+result = GEMM.run(a, b)
+
+# [43, 50] prints as a charlist unless charlists are shown as lists.
+inspect(result, charlists: :as_lists)
 ```
 
 The result should be:
@@ -131,10 +157,10 @@ The result should be:
 
 C = A * B where:
 
-- C[0][0] = 1*5 + 2*7 = 5 + 14 = 19
-- C[0][1] = 1*6 + 2*8 = 6 + 16 = 22
-- C[1][0] = 3*5 + 4*7 = 15 + 28 = 43
-- C[1][1] = 3*6 + 4*8 = 18 + 32 = 50
+* C[0][0] = 1*5 + 2*7 = 5 + 14 = 19
+* C[0][1] = 1*6 + 2*8 = 6 + 16 = 22
+* C[1][0] = 3*5 + 4*7 = 15 + 28 = 43
+* C[1][1] = 3*6 + 4*8 = 18 + 32 = 50
 
 ## Running with Tracing
 
@@ -148,18 +174,22 @@ array =
   |> Array.fill(MAC)
   |> Array.connect(:west_to_east)
   |> Array.connect(:north_to_south)
-  |> Array.input(:west, ExSystolic.Examples.GEMM.west_streams([[1,2],[3,4]], 2, 2, 2))
-  |> Array.input(:north, ExSystolic.Examples.GEMM.north_streams([[5,6],[7,8]], 2, 2, 2))
+  |> Array.input(:west, ExSystolic.Examples.GEMM.west_streams([[1, 2], [3, 4]], 2, 2, 2))
+  |> Array.input(:north, ExSystolic.Examples.GEMM.north_streams([[5, 6], [7, 8]], 2, 2, 2))
   |> Array.trace(true)
 
 result = Clock.run(array, ticks: 5)
 
-# Inspect the trace
-for event <- result.trace.events do
-  IO.puts("Tick #{event.tick} PE#{inspect(event.coord)}: " <>
-    "inputs=#{inspect(event.inputs)} " <>
-    "acc: #{event.state_before} -> #{event.state_after}")
+# trace.events is stored newest-first; reverse it for chronological order.
+for event <- Enum.reverse(result.trace.events) do
+  IO.puts(
+    "Tick #{event.tick} PE#{inspect(event.coord)}: " <>
+      "inputs=#{inspect(event.inputs)} " <>
+      "acc: #{event.state_before} -> #{event.state_after}"
+  )
 end
+
+inspect(Array.result_matrix(result), charlists: :as_lists)
 ```
 
 ## The GraphBLAS Connection
@@ -167,19 +197,16 @@ end
 Matrix multiplication over the arithmetic semi-ring `(multiply: *, add: +)` is the foundational operation in GraphBLAS. A systolic array of MAC PEs implements exactly this semi-ring product.
 
 GraphBLAS generalises this to arbitrary semi-rings:
-- **Boolean semi-ring**: (multiply: AND, add: OR) -- reachability
-- **Tropical semi-ring**: (multiply: +, add: min) -- shortest paths
-- **Arithmetic semi-ring**: (multiply: *, add: +) -- standard matrix multiply
+
+* **Boolean semi-ring**: (multiply: AND, add: OR) -- reachability
+* **Tropical semi-ring**: (multiply: +, add: min) -- shortest paths
+* **Arithmetic semi-ring**: (multiply: *, add: +) -- standard matrix multiply
 
 The ex_systolic PE behaviour is designed so that future phases can implement PEs for any of these semi-rings without changing the array, clock, or link infrastructure.
 
 ## What's Next?
 
-Phase 1 delivers correctness and traceability. Future phases may add:
+This notebook covers the clocked grid model. v0.3.0 also supports directed graphs and incremental epochs. Continue with:
 
-- Custom semi-rings beyond arithmetic
-- Larger arrays with performance optimisation
-- Alternative backends (multi-process, native)
-- Sparse data support (GraphBLAS core feature)
-
-For now, the interpreted backend proves that the semantics are sound, deterministic, and testable.
+* [`notebooks/positions_and_pnl.livemd`](positions_and_pnl.livemd)
+* the tutorials in `docs/tutorials/`

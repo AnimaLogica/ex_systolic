@@ -52,8 +52,8 @@ defmodule ExSystolic.Tile do
 
   @type t :: %__MODULE__{
           id: id(),
-          coords: [ExSystolic.Grid.coord()],
-          pes: %{ExSystolic.Grid.coord() => {module(), ExSystolic.PE.state()}},
+          coords: [ExSystolic.Space.coord()],
+          pes: %{ExSystolic.Space.coord() => {module(), ExSystolic.PE.state()}},
           links: [Link.t()]
         }
 

@@ -6,6 +6,8 @@ defmodule ExSystolic.LinkTest do
 
   doctest Link
 
+  defp ready(link), do: Link.tick(link)
+
   describe "new/3" do
     test "creates a link with default latency and capacity" do
       link = Link.new({{0, 0}, :east}, {{1, 0}, :west})
@@ -21,13 +23,31 @@ defmodule ExSystolic.LinkTest do
       assert link.latency == 2
       assert link.capacity == 3
     end
+
+    test "capacity defaults to latency" do
+      link = Link.new({{0, 0}, :east}, {{1, 0}, :west}, latency: 3)
+      assert link.capacity == 3
+    end
+
+    test "rejects capacity smaller than latency" do
+      assert_raise ArgumentError, ~r/capacity must be an integer >= latency/, fn ->
+        Link.new({{0, 0}, :east}, {{1, 0}, :west}, latency: 3, capacity: 2)
+      end
+    end
+
+    test "rejects non-positive latency" do
+      assert_raise ArgumentError, ~r/latency must be a positive integer/, fn ->
+        Link.new({{0, 0}, :east}, {{1, 0}, :west}, latency: 0)
+      end
+    end
   end
 
   describe "write/2 and read/1" do
-    test "write then read yields the same value" do
+    test "write then tick then read yields the same value" do
       link = Link.new({{0, 0}, :east}, {{1, 0}, :west})
       {:ok, link2} = Link.write(link, 42)
-      {val, _link3} = Link.read(link2)
+      assert {:empty, _} = Link.read(link2)
+      {val, _link3} = Link.read(ready(link2))
       assert val == 42
     end
 
@@ -36,6 +56,7 @@ defmodule ExSystolic.LinkTest do
       {:ok, l1} = Link.write(link, 1)
       {:ok, l2} = Link.write(l1, 2)
       {:ok, l3} = Link.write(l2, 3)
+      l3 = ready(l3)
 
       {v1, l4} = Link.read(l3)
       assert v1 == 1
@@ -55,13 +76,39 @@ defmodule ExSystolic.LinkTest do
       link = Link.new({{0, 0}, :east}, {{1, 0}, :west})
       assert {:empty, ^link} = Link.read(link)
     end
+
+    test "latency 2 is not readable after one tick" do
+      link = Link.new({{0, 0}, :east}, {{1, 0}, :west}, latency: 2)
+      {:ok, written} = Link.write(link, 9)
+      {empty, still} = Link.read(Link.tick(written))
+      assert empty == :empty
+      {val, _} = Link.read(Link.tick(still))
+      assert val == 9
+    end
+  end
+
+  describe "inject/2" do
+    test "latency-1 inject is immediately readable" do
+      link = Link.new({{-1, 0}, :east}, {{0, 0}, :west})
+      {:ok, injected} = Link.inject(link, 5)
+      {val, _} = Link.read(injected)
+      assert val == 5
+    end
+
+    test "latency-2 inject is readable after one tick" do
+      link = Link.new({{-1, 0}, :east}, {{0, 0}, :west}, latency: 2)
+      {:ok, injected} = Link.inject(link, 5)
+      assert {:empty, _} = Link.read(injected)
+      {val, _} = Link.read(Link.tick(injected))
+      assert val == 5
+    end
   end
 
   describe "peek/1" do
     test "peeks without removing" do
       link = Link.new({{0, 0}, :east}, {{1, 0}, :west}, capacity: 2)
       {:ok, l1} = Link.write(link, 10)
-      assert {:ok, 10} = Link.peek(l1)
+      assert {:ok, 10} = Link.peek(ready(l1))
       assert Link.size(l1) == 1
     end
 
@@ -93,12 +140,12 @@ defmodule ExSystolic.LinkTest do
   end
 
   describe "tick/1" do
-    test "returns link unchanged for latency 1" do
+    test "returns link unchanged for latency 1 empty buffer" do
       link = Link.new({{0, 0}, :east}, {{1, 0}, :west})
       assert Link.tick(link) == link
     end
 
-    test "tick preserves buffer contents" do
+    test "tick makes a latency-1 write readable and preserves occupancy" do
       link = Link.new({{0, 0}, :east}, {{1, 0}, :west})
       {:ok, l1} = Link.write(link, 42)
       ticked = Link.tick(l1)
@@ -116,18 +163,18 @@ defmodule ExSystolic.LinkTest do
       {:ok, l1} = Link.write(link1, 99)
       {:ok, l2} = Link.write(link2, 99)
 
-      {v1, _} = Link.read(l1)
-      {v2, _} = Link.read(l2)
+      {v1, _} = Link.read(ready(l1))
+      {v2, _} = Link.read(ready(l2))
       assert v1 == v2
     end
   end
 
   describe "properties" do
-    property "write then read always returns the written value" do
+    property "write then tick then read always returns the written value" do
       check all(value <- integer()) do
         link = Link.new({{0, 0}, :east}, {{1, 0}, :west})
         {:ok, l2} = Link.write(link, value)
-        {val, _} = Link.read(l2)
+        {val, _} = Link.read(ready(l2))
         assert val == value
       end
     end
@@ -137,10 +184,12 @@ defmodule ExSystolic.LinkTest do
         link = Link.new({{0, 0}, :east}, {{1, 0}, :west}, capacity: 10)
 
         filled =
-          Enum.reduce(values, link, fn v, l ->
+          values
+          |> Enum.reduce(link, fn v, l ->
             {:ok, l2} = Link.write(l, v)
             l2
           end)
+          |> ready()
 
         {read_back, _} =
           Enum.reduce(values, {[], filled}, fn _, {acc, l} ->
@@ -160,10 +209,12 @@ defmodule ExSystolic.LinkTest do
         link = Link.new({{0, 0}, :east}, {{1, 0}, :west}, capacity: 20)
 
         filled =
-          Enum.reduce(writes, link, fn v, l ->
+          writes
+          |> Enum.reduce(link, fn v, l ->
             {:ok, l2} = Link.write(l, v)
             l2
           end)
+          |> ready()
 
         after_reads =
           Enum.reduce(1..reads_count//1, filled, fn _, l ->
@@ -171,7 +222,8 @@ defmodule ExSystolic.LinkTest do
             l2
           end)
 
-        assert Link.size(after_reads) == length(writes) - reads_count
+        expected = if reads_count == 0, do: length(writes), else: length(writes) - reads_count
+        assert Link.size(after_reads) == expected
       end
     end
 
@@ -182,7 +234,7 @@ defmodule ExSystolic.LinkTest do
         {result, _final_link} =
           Enum.reduce(values, {[], link}, fn v, {acc, l} ->
             {:ok, l2} = Link.write(l, v)
-            {v2, l3} = Link.read(l2)
+            {v2, l3} = Link.read(Link.tick(l2))
             {acc ++ [v2], l3}
           end)
 
@@ -200,6 +252,7 @@ defmodule ExSystolic.LinkTest do
           {:ok, l2} = Link.write(l, v)
           l2
         end)
+        |> ready()
 
       assert Link.size(link) == 3
 

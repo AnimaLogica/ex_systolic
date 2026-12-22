@@ -138,14 +138,15 @@ defmodule ExSystolic.Backend.PartitionedTest do
   end
 
   describe "edge cases" do
-    test "input stream with no matching link is silently dropped" do
+    test "input stream with no matching link raises ArgumentError" do
       array =
         Array.new(rows: 1, cols: 1)
         |> Array.fill(MAC)
         |> Array.input(:west, [{{99, 99}, [1, 2, 3]}])
 
-      result = Partitioned.run(array, ticks: 1)
-      assert result.input_streams == %{}
+      assert_raise ArgumentError, ~r/no matching link/, fn ->
+        Partitioned.run(array, ticks: 1)
+      end
     end
 
     test "input stream exhausted mid-run is removed from remaining" do
@@ -270,6 +271,39 @@ defmodule ExSystolic.Backend.PartitionedTest do
         |> Array.result_matrix()
 
       assert interpreted == partitioned
+    end
+
+    test "pool dispatch runs multiple tiles concurrently and matches interpreted" do
+      a = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]
+      b = [[1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0], [0, 0, 1, 1]]
+
+      interpreted =
+        Array.new(rows: 4, cols: 4)
+        |> Array.fill(MAC)
+        |> Array.connect(:west_to_east)
+        |> Array.connect(:north_to_south)
+        |> Array.input(:west, GEMM.west_streams(a, 4, 4, 4))
+        |> Array.input(:north, GEMM.north_streams(b, 4, 4, 4))
+        |> Clock.run(ticks: 11, backend: :interpreted)
+        |> Array.result_matrix()
+
+      pooled =
+        Array.new(rows: 4, cols: 4)
+        |> Array.fill(MAC)
+        |> Array.connect(:west_to_east)
+        |> Array.connect(:north_to_south)
+        |> Array.input(:west, GEMM.west_streams(a, 4, 4, 4))
+        |> Array.input(:north, GEMM.north_streams(b, 4, 4, 4))
+        |> Clock.run(
+          ticks: 11,
+          backend: :partitioned,
+          tile_rows: 2,
+          tile_cols: 2,
+          dispatch: :pool
+        )
+        |> Array.result_matrix()
+
+      assert interpreted == pooled
     end
 
     test "Clock.run with dispatch: :pool produces same result as :interpreted" do

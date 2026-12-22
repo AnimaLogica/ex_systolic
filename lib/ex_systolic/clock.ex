@@ -81,12 +81,13 @@ defmodule ExSystolic.Clock do
   Executes a single tick of the array using the interpreted backend.
 
   Follows the strict order:
-  1. INJECT external input streams into boundary link buffers
-  2. READ all link buffers
-  3. EXECUTE all PEs
-  4. COLLECT outputs
-  5. WRITE outputs into link buffers
-  6. RECORD trace
+  1. ADVANCE in-flight link latency
+  2. INJECT external input streams into boundary link buffers
+  3. READ all ready link values
+  4. EXECUTE all PEs
+  5. COLLECT outputs
+  6. WRITE outputs into link buffers
+  7. RECORD trace
 
   ## Examples
 
@@ -110,7 +111,10 @@ defmodule ExSystolic.Clock do
       input_streams: input_streams
     } = array
 
-    {links_after_inject, remaining_streams} = LinkOps.inject_streams(links, input_streams)
+    links_advanced = LinkOps.advance_links(links)
+
+    {links_after_inject, remaining_streams} =
+      LinkOps.inject_streams(links_advanced, input_streams)
 
     input_ports =
       links_after_inject
@@ -126,7 +130,9 @@ defmodule ExSystolic.Clock do
 
     new_trace =
       if trace_enabled do
-        Enum.reduce(events, trace, &Trace.record(&2, &1))
+        events
+        |> Enum.sort_by(&{&1.tick, &1.coord})
+        |> Enum.reduce(trace, &Trace.record(&2, &1))
       else
         trace
       end

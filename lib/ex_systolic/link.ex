@@ -3,13 +3,19 @@ defmodule ExSystolic.Link do
   A directed communication channel between two processing-element ports.
 
   Each link models a FIFO buffer with configurable latency and capacity.
-  Data written to a link at tick T becomes readable at tick T + latency.
+  A value written by a PE at tick T becomes readable at tick T + latency.
+  External input injected at the start of tick T is readable at tick
+  T + latency - 1, so a latency-1 boundary link delivers the value on
+  the same tick it was injected.
 
   ## Mental model
 
   Think of a link as a pipeline: values enter one end and exit the other
   after a fixed number of clock ticks.  The `buffer` field holds a
-  `:queue` whose length never exceeds `capacity`.
+  `:queue` of `{value, delay}` pairs.  `delay` counts remaining ticks
+  before the value may be read.  `Link.tick/1` decrements every delay.
+
+  Capacity must be at least the latency and defaults to the latency.
 
   ## Reserved values
 
@@ -27,8 +33,10 @@ defmodule ExSystolic.Link do
   deterministic.
   """
 
-  @type coord :: {integer(), integer()}
-  @type port_name :: atom()
+  alias ExSystolic.Space
+
+  @type coord :: Space.coord()
+  @type port_name :: Space.port_name()
   @type endpoint :: {coord(), port_name()}
 
   @type t :: %__MODULE__{
@@ -45,6 +53,9 @@ defmodule ExSystolic.Link do
   @doc """
   Creates a new link between two endpoints.
 
+  Capacity defaults to the latency.  Capacity smaller than latency is
+  rejected.
+
   ## Examples
 
       iex> link = ExSystolic.Link.new({{0,0}, :east}, {{1,0}, :west})
@@ -54,12 +65,21 @@ defmodule ExSystolic.Link do
       {{1, 0}, :west}
       iex> link.latency
       1
+      iex> link.capacity
+      1
+
+      iex> link = ExSystolic.Link.new({:a, :out}, {:b, :in}, latency: 3)
+      iex> {link.latency, link.capacity}
+      {3, 3}
 
   """
   @spec new(endpoint(), endpoint(), keyword()) :: t()
   def new(from, to, opts \\ []) do
     latency = Keyword.get(opts, :latency, 1)
-    capacity = Keyword.get(opts, :capacity, 1)
+    capacity = Keyword.get(opts, :capacity, latency)
+
+    validate_latency!(latency)
+    validate_capacity!(capacity, latency)
 
     %__MODULE__{
       from: from,
@@ -70,35 +90,77 @@ defmodule ExSystolic.Link do
     }
   end
 
-  @doc """
-  Writes a value into the link buffer.
+  defp validate_latency!(latency) when is_integer(latency) and latency >= 1, do: :ok
 
-  Returns `{:ok, link}` when the buffer has room, or `{:error, :full}` when
-  the buffer already contains `capacity` items.
+  defp validate_latency!(latency) do
+    raise ArgumentError, "latency must be a positive integer, got #{inspect(latency)}"
+  end
+
+  defp validate_capacity!(capacity, latency)
+       when is_integer(capacity) and capacity >= latency,
+       do: :ok
+
+  defp validate_capacity!(capacity, latency) do
+    raise ArgumentError,
+          "capacity must be an integer >= latency (#{latency}), got #{inspect(capacity)}"
+  end
+
+  @doc """
+  Writes a PE-produced value into the link.
+
+  The value becomes readable after `latency` ticks of `tick/1`.
+  Returns `{:ok, link}` when the buffer has room, or `{:error, :full}`
+  when the buffer already contains `capacity` items.
 
   ## Examples
 
       iex> link = ExSystolic.Link.new({{0,0}, :east}, {{1,0}, :west})
       iex> {:ok, link2} = ExSystolic.Link.write(link, 42)
-      iex> {val, _link3} = ExSystolic.Link.read(link2)
+      iex> {val, _link3} = link2 |> ExSystolic.Link.tick() |> ExSystolic.Link.read()
       iex> val
       42
 
   """
   @spec write(t(), term()) :: {:ok, t()} | {:error, :full}
-  def write(%__MODULE__{buffer: buf, capacity: cap} = link, value) do
+  def write(%__MODULE__{} = link, value) do
+    enqueue(link, value, link.latency)
+  end
+
+  @doc """
+  Injects an external input into a boundary link.
+
+  The value becomes readable after `latency - 1` ticks of `tick/1`.
+  On a latency-1 link the value is readable immediately, matching the
+  inject-then-drain order of a clock tick.
+
+  ## Examples
+
+      iex> link = ExSystolic.Link.new({{-1,0}, :east}, {{0,0}, :west})
+      iex> {:ok, link2} = ExSystolic.Link.inject(link, 7)
+      iex> {val, _} = ExSystolic.Link.read(link2)
+      iex> val
+      7
+
+  """
+  @spec inject(t(), term()) :: {:ok, t()} | {:error, :full}
+  def inject(%__MODULE__{} = link, value) do
+    enqueue(link, value, link.latency - 1)
+  end
+
+  defp enqueue(%__MODULE__{buffer: buf, capacity: cap} = link, value, delay) do
     if :queue.len(buf) >= cap do
       {:error, :full}
     else
-      {:ok, %{link | buffer: :queue.in(value, buf)}}
+      {:ok, %{link | buffer: :queue.in({value, delay}, buf)}}
     end
   end
 
   @doc """
-  Reads and removes the oldest value from the link buffer (FIFO).
+  Reads and removes the oldest ready value from the link buffer (FIFO).
 
-  Returns `{value, link}` when the buffer is non-empty, or `{:empty, link}`
-  when nothing has been written yet.
+  Returns `{value, link}` when the head value has delay 0, or
+  `{:empty, link}` when the buffer is empty or the head is still in
+  flight.
 
   Note: the atom `:empty` is **reserved** as the empty-buffer marker -- do
   not write it as a payload value.  See the module documentation for
@@ -108,7 +170,7 @@ defmodule ExSystolic.Link do
 
       iex> link = ExSystolic.Link.new({{0,0}, :east}, {{1,0}, :west})
       iex> {:ok, link2} = ExSystolic.Link.write(link, 99)
-      iex> {val, _link3} = ExSystolic.Link.read(link2)
+      iex> {val, _link3} = link2 |> ExSystolic.Link.tick() |> ExSystolic.Link.read()
       iex> val
       99
 
@@ -120,36 +182,42 @@ defmodule ExSystolic.Link do
   """
   @spec read(t()) :: {term() | :empty, t()}
   def read(%__MODULE__{buffer: buf} = link) do
-    case :queue.out(buf) do
-      {{:value, val}, new_buf} ->
+    case :queue.peek(buf) do
+      {:value, {val, 0}} ->
+        {{:value, _}, new_buf} = :queue.out(buf)
         {val, %{link | buffer: new_buf}}
 
-      {:empty, _} ->
+      {:value, {_val, _delay}} ->
+        {:empty, link}
+
+      :empty ->
         {:empty, link}
     end
   end
 
   @doc """
-  Peeks at the oldest value without removing it.
+  Peeks at the oldest ready value without removing it.
 
   ## Examples
 
       iex> link = ExSystolic.Link.new({{0,0}, :east}, {{1,0}, :west})
       iex> {:ok, link2} = ExSystolic.Link.write(link, 7)
-      iex> ExSystolic.Link.peek(link2)
+      iex> ExSystolic.Link.peek(ExSystolic.Link.tick(link2))
       {:ok, 7}
 
   """
   @spec peek(t()) :: {:ok, term()} | :empty
   def peek(%__MODULE__{buffer: buf}) do
     case :queue.peek(buf) do
-      {:value, val} -> {:ok, val}
+      {:value, {val, 0}} -> {:ok, val}
+      {:value, {_val, _delay}} -> :empty
       :empty -> :empty
     end
   end
 
   @doc """
-  Returns the number of items currently in the buffer.
+  Returns the number of items currently in the buffer, including values
+  still in flight.
 
   ## Examples
 
@@ -179,15 +247,12 @@ defmodule ExSystolic.Link do
   def empty?(%__MODULE__{buffer: buf}), do: :queue.is_empty(buf)
 
   @doc """
-  Advances the link by one tick: drains the buffer if latency has expired.
+  Advances the link by one tick: decrements the remaining delay of every
+  buffered value.
 
-  In the interpreted backend this is handled at the Array level; this
-  function exists for unit-testing the link in isolation.  With latency=1
-  (the default), a value written at tick T is readable at tick T+1, so
-  `tick/1` is effectively a no-op on the buffer itself -- the Clock
-  manages read-then-write ordering.
-
-  `tick/1` preserves any buffered values; it does not discard them.
+  With latency=1, a PE write at tick T has delay 1 and becomes readable
+  after one `tick/1`.  External inject on a latency-1 link has delay 0
+  and is readable immediately.
 
   ## Examples
 
@@ -199,8 +264,20 @@ defmodule ExSystolic.Link do
       iex> {:ok, link2} = ExSystolic.Link.write(link, 42)
       iex> ExSystolic.Link.size(ExSystolic.Link.tick(link2))
       1
+      iex> ExSystolic.Link.peek(link2)
+      :empty
+      iex> ExSystolic.Link.peek(ExSystolic.Link.tick(link2))
+      {:ok, 42}
 
   """
   @spec tick(t()) :: t()
-  def tick(%__MODULE__{} = link), do: link
+  def tick(%__MODULE__{buffer: buf} = link) do
+    new_buf =
+      buf
+      |> :queue.to_list()
+      |> Enum.map(fn {value, delay} -> {value, max(delay - 1, 0)} end)
+      |> :queue.from_list()
+
+    %{link | buffer: new_buf}
+  end
 end

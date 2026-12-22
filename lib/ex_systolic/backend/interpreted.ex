@@ -11,20 +11,22 @@ defmodule ExSystolic.Backend.Interpreted do
   Each tick executes in this **strict** order, matching the BSP
   contract documented in `ExSystolic.Backend`:
 
-  1. **INJECT** -- push pending external input streams into boundary
+  1. **ADVANCE** -- decrement in-flight latency on every link.
+  2. **INJECT** -- push pending external input streams into boundary
      link buffers (handled by `ExSystolic.Clock.step/1`).
-  2. **READ**   -- read all link buffers (inputs from previous tick).
-  3. **EXECUTE** -- run every PE's `step/4` with those inputs
+  3. **READ**   -- read all ready link values (inputs from previous tick
+     or from a completed delay).
+  4. **EXECUTE** -- run every PE's `step/4` with those inputs
      (`execute_tick/4`).
-  4. **COLLECT** -- gather all PE outputs.
-  5. **WRITE**  -- write outputs into link buffers (for next tick).
-  6. **RECORD** -- optionally append trace events.
+  5. **COLLECT** -- gather all PE outputs.
+  6. **WRITE**  -- write outputs into link buffers (for a later tick).
+  7. **RECORD** -- optionally append trace events.
 
   This ordering guarantees that no PE reads data produced in the same
-  tick.  All reads see the state left by the *previous* tick; all writes
-  prepare the state for the *next* tick.
+  tick.  All reads see values whose latency has elapsed; all writes
+  prepare values for a future tick.
 
-  Steps 1, 2, and 5 are delegated to `ExSystolic.Backend.LinkOps`.
+  Steps 1, 2, 3 and 6 are delegated to `ExSystolic.Backend.LinkOps`.
 
   ## Why not GenServer per PE?
 
@@ -45,6 +47,9 @@ defmodule ExSystolic.Backend.Interpreted do
   - `tick_outputs` -- map of coord => outputs map
   - `trace_events` -- list of trace events (empty if tracing disabled)
 
+  PEs are executed in sorted coordinate order.  Inputs are grouped by
+  coordinate once per tick.
+
   ## Examples
 
       iex> pes = %{{0,0} => {ExSystolic.PE.MAC, 0}}
@@ -57,20 +62,20 @@ defmodule ExSystolic.Backend.Interpreted do
 
   """
   @spec execute_tick(
-          %{ExSystolic.Grid.coord() => {module(), ExSystolic.PE.state()}},
-          %{{ExSystolic.Grid.coord(), atom()} => term()},
+          %{ExSystolic.Space.coord() => {module(), ExSystolic.PE.state()}},
+          %{{ExSystolic.Space.coord(), ExSystolic.Link.port_name()} => term()},
           non_neg_integer(),
           boolean()
         ) ::
-          {%{ExSystolic.Grid.coord() => {module(), ExSystolic.PE.state()}},
-           %{ExSystolic.Grid.coord() => ExSystolic.PE.outputs()}, [Trace.Event.t()]}
+          {%{ExSystolic.Space.coord() => {module(), ExSystolic.PE.state()}},
+           %{ExSystolic.Space.coord() => ExSystolic.PE.outputs()}, [Trace.Event.t()]}
   def execute_tick(pes, inputs_map, tick, trace_enabled) do
-    Enum.reduce(pes, {%{}, %{}, []}, fn {coord, {mod, state}}, {acc_pes, acc_outs, acc_evts} ->
-      pe_inputs =
-        for {{c, port}, val} <- inputs_map, c == coord, into: %{} do
-          {port, val}
-        end
+    grouped = LinkOps.group_inputs(inputs_map)
 
+    pes
+    |> Enum.sort_by(fn {coord, _} -> coord end)
+    |> Enum.reduce({%{}, %{}, []}, fn {coord, {mod, state}}, {acc_pes, acc_outs, acc_evts} ->
+      pe_inputs = Map.get(grouped, coord, %{})
       context = %{coord: coord}
       {new_state, pe_outputs} = mod.step(state, pe_inputs, tick, context)
 
@@ -94,6 +99,9 @@ defmodule ExSystolic.Backend.Interpreted do
       {Map.put(acc_pes, coord, {mod, new_state}), Map.put(acc_outs, coord, pe_outputs),
        new_events}
     end)
+    |> then(fn {new_pes, outputs, events} ->
+      {new_pes, outputs, Enum.sort_by(events, &{&1.tick, &1.coord})}
+    end)
   end
 
   @doc """
@@ -111,16 +119,16 @@ defmodule ExSystolic.Backend.Interpreted do
 
       iex> link = ExSystolic.Link.new({{0,0}, :east}, {{0,1}, :west})
       iex> {new_links, _} = ExSystolic.Backend.Interpreted.write_outputs([link], %{{0,0} => %{east: 5}}, %{})
-      iex> ExSystolic.Link.peek(Enum.at(new_links, 0))
+      iex> new_links |> hd() |> ExSystolic.Link.tick() |> ExSystolic.Link.peek()
       {:ok, 5}
 
   """
   @spec write_outputs(
           [Link.t()],
-          %{ExSystolic.Grid.coord() => ExSystolic.PE.outputs()},
-          %{{ExSystolic.Grid.coord(), atom()} => [term()]}
+          %{ExSystolic.Space.coord() => ExSystolic.PE.outputs()},
+          %{{ExSystolic.Space.coord(), ExSystolic.Link.port_name()} => [term()]}
         ) ::
-          {[Link.t()], %{{ExSystolic.Grid.coord(), atom()} => [term()]}}
+          {[Link.t()], %{{ExSystolic.Space.coord(), ExSystolic.Link.port_name()} => [term()]}}
   def write_outputs(links, tick_outputs, input_streams) do
     updated_links = LinkOps.write_pe_outputs(links, tick_outputs)
     LinkOps.inject_streams(updated_links, input_streams)
@@ -138,8 +146,8 @@ defmodule ExSystolic.Backend.Interpreted do
       %{{0,0} => 42}
 
   """
-  @spec collect_results(%{ExSystolic.Grid.coord() => {module(), ExSystolic.PE.state()}}) ::
-          %{ExSystolic.Grid.coord() => term()}
+  @spec collect_results(%{ExSystolic.Space.coord() => {module(), ExSystolic.PE.state()}}) ::
+          %{ExSystolic.Space.coord() => term()}
   def collect_results(pes) do
     for {coord, {_mod, state}} <- pes, into: %{}, do: {coord, state}
   end

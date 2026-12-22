@@ -12,6 +12,10 @@ defmodule ExSystolic.Space do
   4. **Link topology** -- given a direction, produce the full set of
      internal and boundary links.
 
+  An optional `all_links/1` callback returns every link for the space in
+  one call.  `Array.materialize_links/1` uses it when the space exports
+  it.
+
   ## Design intent
 
   The Space abstraction separates *where things are* from *what they
@@ -20,7 +24,7 @@ defmodule ExSystolic.Space do
   space when constructing links or enumerating coordinates.
 
   This means you can introduce a graph topology, a hierarchical layout,
-  or a vector space in a future phase without touching execution logic.
+  or a vector space without touching execution logic.
 
   ## Implementing a custom space
 
@@ -51,6 +55,8 @@ defmodule ExSystolic.Space do
   """
 
   @type coord :: term()
+  @type port_name :: atom() | {atom(), term()}
+  @type neighbor :: coord() | [coord()] | nil
 
   @doc """
   Validates and normalizes a coordinate term.
@@ -62,15 +68,16 @@ defmodule ExSystolic.Space do
   @callback normalize(term()) :: {:ok, coord()} | {:error, term()}
 
   @doc """
-  Returns the neighbours of a coordinate as a map of `port => neighbour_coord`.
+  Returns the neighbours of a coordinate as a map of `port => neighbour`.
 
   The shape and meaning of `opts` is defined by the concrete space
   implementation (for example, `rows:` / `cols:` for a rectangular
   grid, or an adjacency map for a graph space).
 
-  Ports that have no neighbour (boundary) should map to `nil`.
+  A neighbour may be a single coordinate, a list of coordinates (fan-out),
+  or `nil` when the port has no neighbour.
   """
-  @callback neighbors(coord(), opts :: term()) :: %{optional(atom()) => coord() | nil}
+  @callback neighbors(coord(), opts :: term()) :: %{optional(port_name()) => neighbor()}
 
   @doc """
   Returns the list of port names that a coordinate exposes.
@@ -83,13 +90,15 @@ defmodule ExSystolic.Space do
   This determines which input/output ports the PE at that coordinate
   will use.
   """
-  @callback ports(coord(), opts :: term()) :: [atom()]
+  @callback ports(coord(), opts :: term()) :: [port_name()]
 
   @doc """
   Returns all valid coordinates for a particular space configuration.
 
   The meaning and shape of `opts` is implementation-defined, but should
   match what is accepted by `neighbors/2` and `ports/2`.
+
+  Enumeration order must be deterministic.
   """
   @callback coords(opts :: term()) :: [coord()]
 
@@ -104,4 +113,14 @@ defmodule ExSystolic.Space do
   Return an empty list if the direction is not recognized.
   """
   @callback links(opts :: term(), direction :: atom()) :: [ExSystolic.Link.t()]
+
+  @doc """
+  Returns every link for this space configuration.
+
+  Optional.  When present, `Array.materialize_links/1` uses this
+  callback instead of walking `neighbors/2`.
+  """
+  @callback all_links(opts :: term()) :: [ExSystolic.Link.t()]
+
+  @optional_callbacks all_links: 1
 end

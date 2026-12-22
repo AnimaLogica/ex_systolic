@@ -1,6 +1,6 @@
 defmodule ExSystolic.Array do
   @moduledoc """
-  A systolic array: a grid of processing elements connected by links.
+  A systolic array: a space of processing elements connected by links.
 
   The Array module provides the user-facing API for building and running
   systolic computations.  It composes Space, Link, PE, and Clock into a
@@ -27,25 +27,28 @@ defmodule ExSystolic.Array do
 
       Array.new(space: {MySpace, key: value})
 
-  The space module must implement `ExSystolic.Space`.
+  The space module must implement `ExSystolic.Space`.  Coordinates are
+  enumerated from `Space.coords/1`.  `array.grid` is `nil` for non-grid
+  spaces.
 
-   ## Data structure
+  ## Data structure
 
-   The array is an `%ExSystolic.Array{}` struct with these fields:
+  The array is an `%ExSystolic.Array{}` struct with these fields:
 
-   - `:space`     -- `{module, opts}` tuple defining the spatial model
-   - `:grid`      -- the coordinate grid (backward compat, derived from space)
-   - `:pes`       -- map of coord => {module, state}
-   - `:links`     -- list of Link structs
-   - `:tick`      -- current tick counter
-   - `:trace`     -- trace data
-   - `:trace_enabled` -- whether tracing is active
-   - `:input_streams` -- pending external input streams
+  - `:space`     -- `{module, opts}` tuple defining the spatial model
+  - `:grid`      -- the coordinate grid for Grid2D, otherwise `nil`
+  - `:pes`       -- map of coord => {module, state}
+  - `:links`     -- list of Link structs
+  - `:tick`      -- current tick counter
+  - `:trace`     -- trace data
+  - `:trace_enabled` -- whether tracing is active
+  - `:input_streams` -- pending external input streams
   """
 
+  alias ExSystolic.Backend.LinkOps
   alias ExSystolic.{Grid, Link, Space, Space.Grid2D, Trace}
 
-  @type space_spec :: {module(), keyword()}
+  @type space_spec :: {module(), term()}
 
   defstruct space: nil,
             grid: nil,
@@ -58,13 +61,13 @@ defmodule ExSystolic.Array do
 
   @type t :: %__MODULE__{
           space: space_spec(),
-          grid: Grid.t(),
-          pes: %{Grid.coord() => {module(), ExSystolic.PE.state()}},
+          grid: Grid.t() | nil,
+          pes: %{Space.coord() => {module(), ExSystolic.PE.state()}},
           links: [Link.t()],
           tick: non_neg_integer(),
           trace: Trace.t(),
           trace_enabled: boolean(),
-          input_streams: %{{Grid.coord(), atom()} => [term()]}
+          input_streams: %{{Space.coord(), Link.port_name()} => [term()]}
         }
 
   @doc """
@@ -91,10 +94,7 @@ defmodule ExSystolic.Array do
   @spec new(keyword()) :: t()
   def new(opts) do
     {space_mod, space_opts} = resolve_space(opts)
-    grid_opts = extract_grid_opts(space_mod, space_opts, opts)
-
-    grid =
-      Grid.rect(rows: Keyword.fetch!(grid_opts, :rows), cols: Keyword.fetch!(grid_opts, :cols))
+    grid = grid_for(space_mod, space_opts)
 
     %__MODULE__{
       space: {space_mod, space_opts},
@@ -120,17 +120,16 @@ defmodule ExSystolic.Array do
     end
   end
 
-  defp extract_grid_opts(Grid2D, space_opts, _opts), do: space_opts
-
-  defp extract_grid_opts(_mod, space_opts, opts) do
-    case Keyword.take(opts, [:rows, :cols]) do
-      [] -> space_opts
-      grid_opts -> grid_opts
-    end
+  defp grid_for(Grid2D, space_opts) do
+    Grid.rect(rows: Keyword.fetch!(space_opts, :rows), cols: Keyword.fetch!(space_opts, :cols))
   end
 
+  defp grid_for(_mod, _space_opts), do: nil
+
+  defp space_coords(%{space: {space_mod, space_opts}}), do: space_mod.coords(space_opts)
+
   @doc """
-  Fills every grid position with the given PE module.
+  Fills every space coordinate with the given PE module.
 
   Each PE is initialized via its `init/1` callback with an empty option
   list.  The default accumulator for MAC is 0.
@@ -145,17 +144,12 @@ defmodule ExSystolic.Array do
 
   """
   @spec fill(t(), module()) :: t()
-  def fill(%{grid: grid, pes: pes} = array, pe_module) do
-    new_pes =
-      for coord <- Grid.coords(grid), into: pes do
-        {coord, {pe_module, pe_module.init([])}}
-      end
-
-    %{array | pes: new_pes}
+  def fill(array, pe_module) do
+    fill(array, pe_module, %{})
   end
 
   @doc """
-  Fills every grid position with the given PE module and per-PE options.
+  Fills every space coordinate with the given PE module and per-PE options.
 
   `pe_opts` is a map of coord => keyword().  PEs not in the map get
   default init options `[]`.
@@ -168,15 +162,40 @@ defmodule ExSystolic.Array do
       100
 
   """
-  @spec fill(t(), module(), %{Grid.coord() => keyword()}) :: t()
-  def fill(%{grid: grid, pes: pes} = array, pe_module, pe_opts) do
+  @spec fill(t(), module(), %{Space.coord() => keyword()}) :: t()
+  def fill(%{pes: pes} = array, pe_module, pe_opts) do
     new_pes =
-      for coord <- Grid.coords(grid), into: pes do
+      for coord <- space_coords(array), into: pes do
         opts = Map.get(pe_opts, coord, [])
         {coord, {pe_module, pe_module.init(opts)}}
       end
 
     %{array | pes: new_pes}
+  end
+
+  @doc """
+  Assigns a PE module and options to one coordinate.
+
+  Unlike `fill/2` and `fill/3`, this can place a different module on
+  each node.
+
+  ## Examples
+
+      iex> array = ExSystolic.Array.new(rows: 1, cols: 1)
+      iex> array = ExSystolic.Array.put_pe(array, {0, 0}, ExSystolic.PE.MAC, acc: 5)
+      iex> array.pes[{0, 0}]
+      {ExSystolic.PE.MAC, 5}
+
+  """
+  @spec put_pe(t(), Space.coord(), module(), keyword()) :: t()
+  def put_pe(%{pes: pes} = array, coord, pe_module, opts \\ []) do
+    coords = space_coords(array)
+
+    unless coord in coords do
+      raise ArgumentError, "unknown coordinate #{inspect(coord)} for this space"
+    end
+
+    %{array | pes: Map.put(pes, coord, {pe_module, pe_module.init(opts)})}
   end
 
   @doc """
@@ -186,6 +205,9 @@ defmodule ExSystolic.Array do
   (PE-to-PE) and boundary (external-input-to-PE) links for the given
   direction.  The set of valid directions is space-specific; Grid2D
   supports `:west_to_east` and `:north_to_south`.
+
+  Raises `ArgumentError` if the new links would give any destination
+  port more than one incoming link.
 
   ## Examples
 
@@ -198,13 +220,19 @@ defmodule ExSystolic.Array do
   @spec connect(t(), atom()) :: t()
   def connect(%{space: {space_mod, space_opts}, links: links} = array, direction) do
     new_links = space_mod.links(space_opts, direction)
-    %{array | links: links ++ new_links}
+    combined = links ++ new_links
+    LinkOps.validate_links!(combined)
+    %{array | links: combined}
   end
 
   @doc """
   Materializes all links for the array using its Space module.
 
-  Creates links for every neighbour relationship returned by the space.
+  If the space exports `all_links/1`, that callback is used.  Otherwise
+  links are created from `neighbors/2`.  Compass ports keep the
+  historical peer mapping (`:east` <-> `:west`, `:north` <-> `:south`).
+  Any other port name is used as both the source and destination port.
+
   This is an alternative to calling `connect/2` for each direction
   individually -- useful for custom spaces where directions are not
   known in advance.
@@ -219,31 +247,42 @@ defmodule ExSystolic.Array do
   """
   @spec materialize_links(t()) :: t()
   def materialize_links(%{space: {space_mod, space_opts}, links: links} = array) do
-    coords = space_mod.coords(space_opts)
-
     new_links =
-      for coord <- coords,
-          neighbors = space_mod.neighbors(coord, space_opts),
-          {port, neighbor} <- neighbors,
-          neighbor != nil do
-        to_port = peer_port(port)
-        Link.new({coord, port}, {neighbor, to_port})
+      if function_exported?(space_mod, :all_links, 1) do
+        space_mod.all_links(space_opts)
+      else
+        neighbor_links(space_mod, space_opts)
       end
 
-    %{array | links: links ++ new_links}
+    combined = links ++ new_links
+    LinkOps.validate_links!(combined)
+    %{array | links: combined}
+  end
+
+  defp neighbor_links(space_mod, space_opts) do
+    coords = space_mod.coords(space_opts)
+
+    for coord <- coords,
+        neighbors = space_mod.neighbors(coord, space_opts),
+        {port, neighbor} <- neighbors,
+        dest <- List.wrap(neighbor),
+        dest != nil do
+      Link.new({coord, port}, {dest, peer_port(port)})
+    end
   end
 
   defp peer_port(:east), do: :west
   defp peer_port(:west), do: :east
   defp peer_port(:north), do: :south
   defp peer_port(:south), do: :north
+  defp peer_port(port), do: port
 
   @doc """
   Attaches external input streams to the array.
 
-  `port` is an atom naming the PE port the stream enters through.
+  `port` is a port name for the PE port the stream enters through.
   Common values are `:west` and `:north` for Grid2D arrays, but any
-  atom is accepted to support custom spaces with arbitrary port names.
+  atom or `{atom, term}` port is accepted.
 
   `stream_specs` is a list of `{coord, values}` where `values` is
   a list of items to inject one per tick into the PE at `coord`
@@ -262,9 +301,8 @@ defmodule ExSystolic.Array do
       1
 
   """
-  @spec input(t(), atom(), [{Space.coord(), [term()]}]) :: t()
-  def input(%{input_streams: streams} = array, port, stream_specs)
-      when is_atom(port) do
+  @spec input(t(), Link.port_name(), [{Space.coord(), [term()]}]) :: t()
+  def input(%{input_streams: streams} = array, port, stream_specs) do
     new_streams =
       Enum.reduce(stream_specs, streams, fn {coord, values}, acc ->
         key = {coord, port}

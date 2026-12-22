@@ -24,3 +24,11 @@ ex_systolic-*.tar
 
 # Dialyzer PLTs
 /priv/plts/
+/baoulo/
+
+.DS_Store
+.tool-versions
+
+**/_build/
+**/deps/
+**/cover/

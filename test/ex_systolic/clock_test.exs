@@ -116,15 +116,15 @@ defmodule ExSystolic.ClockTest do
       assert result.tick == 1
     end
 
-    test "inject skips when no matching link exists" do
+    test "inject raises when no matching link exists" do
       array =
         Array.new(rows: 1, cols: 1)
         |> Array.fill(MAC)
         |> Array.input(:west, [{{99, 99}, [10]}])
 
-      result = Clock.step(array)
-      {_mod, state} = result.pes[{0, 0}]
-      assert state == 0
+      assert_raise ArgumentError, ~r/no matching link/, fn ->
+        Clock.step(array)
+      end
     end
 
     test "inject defers when link is already full" do
