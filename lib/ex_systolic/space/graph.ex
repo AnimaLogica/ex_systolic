@@ -279,19 +279,19 @@ defmodule ExSystolic.Space.Graph do
   end
 
   defp unknown_node_errors(graph) do
-    node_set = MapSet.new(graph.nodes)
+    nodes = graph.nodes
 
     edge_unknown =
       Enum.flat_map(graph.edges, fn edge ->
         [elem(edge.from, 0), elem(edge.to, 0)]
-        |> Enum.reject(&MapSet.member?(node_set, &1))
+        |> Enum.reject(&(&1 in nodes))
         |> Enum.map(&{:unknown_node, &1})
       end)
 
     input_unknown =
       graph.inputs
       |> Enum.map(&elem(&1, 0))
-      |> Enum.reject(&MapSet.member?(node_set, &1))
+      |> Enum.reject(&(&1 in nodes))
       |> Enum.map(&{:unknown_node, &1})
 
     Enum.uniq(edge_unknown ++ input_unknown)

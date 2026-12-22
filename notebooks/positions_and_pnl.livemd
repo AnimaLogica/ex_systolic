@@ -1,13 +1,32 @@
 # Positions and P&L
 
+## Section
+
 ```elixir
+# Livebook ships Hex 2.7, which refuses public downloads when the local
+# Hex config still holds a stale repository key. Use an unauthenticated
+# Hex home so Mix.install can fetch Decimal.
+System.delete_env("HEX_API_KEY")
+hex_home = Path.join(System.tmp_dir!(), "ex_systolic_livebook_hex")
+File.mkdir_p!(hex_home)
+System.put_env("HEX_HOME", hex_home)
+
+repo_root = Path.expand("..", __DIR__)
+
+unless File.exists?(Path.join(repo_root, "mix.exs")) do
+  raise """
+  Open notebooks/positions_and_pnl.livemd from a clone of the repository.
+  Mix.install needs the local ExSystolic path and examples/finance sources.
+  """
+end
+
 Mix.install([
-  {:ex_systolic, path: Path.expand("..", __DIR__)},
+  {:ex_systolic, path: repo_root},
   {:decimal, "~> 2.0"},
   {:kino, "~> 0.14"}
 ])
 
-finance_lib = Path.expand("../examples/finance/lib", __DIR__)
+finance_lib = Path.join(repo_root, "examples/finance/lib")
 
 [
   "finance.ex",
@@ -19,13 +38,22 @@ finance_lib = Path.expand("../examples/finance/lib", __DIR__)
   "finance/pes.ex",
   "finance/book.ex"
 ]
-|> Enum.each(&Code.require_file(&1, finance_lib))
+|> Enum.each(fn file ->
+  path = Path.join(finance_lib, file)
+
+  unless File.exists?(path) do
+    raise "missing finance source #{path}"
+  end
+
+  Code.require_file(path)
+end)
 
 :ok
 ```
 
 This notebook runs from a clone of the repository. It loads ExSystolic
-and the finance example by local path.
+and the finance example by local path. Kino is installed with the other
+notebook dependencies because Mix.install starts a fresh runtime.
 
 ## 1. The problem and a full-recalculation baseline
 
