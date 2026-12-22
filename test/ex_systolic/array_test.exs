@@ -245,14 +245,14 @@ defmodule ExSystolic.ArrayTest do
 
   describe "custom space" do
     test "creates array with custom space module" do
-      array = Array.new(space: {DummySpace, []}, rows: 2, cols: 2)
+      array = Array.new(space: {DummySpace, []})
       assert elem(array.space, 0) == DummySpace
-      assert array.grid.rows == 2
+      assert array.grid == nil
     end
 
     test "connect with custom space uses generic materialization" do
       array =
-        Array.new(space: {DummySpace, []}, rows: 2, cols: 2)
+        Array.new(space: {DummySpace, []})
         |> Array.fill(MAC)
         |> Array.connect(:west_to_east)
 
@@ -267,7 +267,7 @@ defmodule ExSystolic.ArrayTest do
 
     test "connect :north_to_south with custom space" do
       array =
-        Array.new(space: {DummySpace, []}, rows: 2, cols: 2)
+        Array.new(space: {DummySpace, []})
         |> Array.fill(MAC)
         |> Array.connect(:north_to_south)
 
@@ -276,32 +276,22 @@ defmodule ExSystolic.ArrayTest do
 
     test "materialize_links with custom space" do
       array =
-        Array.new(space: {DummySpace, []}, rows: 2, cols: 2)
+        Array.new(space: {DummySpace, []})
         |> Array.fill(MAC)
         |> Array.materialize_links()
 
       assert length(array.links) == 8
     end
 
-    test "connect then materialize_links accumulates without duplicates" do
+    test "connect then materialize_links raises on duplicate destination ports" do
       array =
         Array.new(rows: 2, cols: 2)
         |> Array.fill(MAC)
         |> Array.connect(:west_to_east)
-        |> Array.materialize_links()
 
-      west_east_links =
-        Enum.filter(array.links, fn l ->
-          elem(l.from, 1) == :east or elem(l.to, 1) == :west
-        end)
-
-      north_south_links =
-        Enum.filter(array.links, fn l ->
-          elem(l.from, 1) == :south or elem(l.to, 1) == :north
-        end)
-
-      assert west_east_links != []
-      assert north_south_links != []
+      assert_raise ArgumentError, ~r/duplicate destination port/, fn ->
+        Array.materialize_links(array)
+      end
     end
   end
 
@@ -322,7 +312,7 @@ defmodule ExSystolic.ArrayTest do
   describe "result_matrix/1 non-Grid2D raises" do
     test "raises ArgumentError for custom space" do
       array =
-        Array.new(space: {DummySpace, []}, rows: 2, cols: 2)
+        Array.new(space: {DummySpace, []})
         |> Array.fill(MAC)
 
       assert_raise ArgumentError, ~r/Grid2D-only/, fn ->
@@ -334,7 +324,7 @@ defmodule ExSystolic.ArrayTest do
   describe "custom space end-to-end execution" do
     test "DummySpace array runs through Clock with correct PE states" do
       array =
-        Array.new(space: {DummySpace, []}, rows: 2, cols: 2)
+        Array.new(space: {DummySpace, []})
         |> Array.fill(MAC)
         |> Array.connect(:west_to_east)
         |> Array.connect(:north_to_south)
@@ -348,7 +338,7 @@ defmodule ExSystolic.ArrayTest do
 
     test "result_map/1 works with custom space" do
       array =
-        Array.new(space: {DummySpace, []}, rows: 2, cols: 2)
+        Array.new(space: {DummySpace, []})
         |> Array.fill(MAC)
         |> Array.connect(:west_to_east)
         |> Array.connect(:north_to_south)

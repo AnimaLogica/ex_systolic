@@ -2,84 +2,109 @@ defmodule ExSystolic.Backend.LinkOps do
   @moduledoc """
   Shared link-buffer operations used by all backends.
 
-  Centralizes the three operations that every backend must perform
-  every tick:
+  Centralizes the operations that every backend must perform every tick:
 
-  1. **`inject_streams/2`** -- push items from external input streams
+  1. **`advance_links/1`** -- decrement remaining latency on every link.
+  2. **`inject_streams/2`** -- push items from external input streams
      into boundary link buffers, deferring values when a target link is
-     full or absent.
-  2. **`drain_links/2`** -- read every link buffer once, returning a
+     full.  An unmatched stream raises `ArgumentError`.
+  3. **`drain_links/2`** -- read every ready link value once, returning a
      map of `{coord, port} => value` (or `:empty`) and the drained
      link list.
-  3. **`write_pe_outputs/2`** -- write PE-produced values into the
-     link whose `from` endpoint matches; silently drop output for
-     ports with no matching link or for full buffers.
+  4. **`write_pe_outputs/2`** -- write PE-produced values into every
+     link whose `from` endpoint matches.
 
-  ## Why a shared module?
-
-  Three near-identical implementations previously lived in `Clock`,
-  `Backend.Interpreted`, and `Backend.Partitioned`, each with subtle
-  differences.  Centralization eliminates the bug-in-three-places risk.
+  Links are indexed once per operation so tick cost grows with the
+  number of links rather than with repeated list scans.  `array.links`
+  remains a list.
 
   ## Determinism
 
-  All operations are pure functions over their inputs.  Iteration
-  order is deterministic (Map iteration over the Erlang term order is
-  stable for a given map shape).
+  All operations are pure functions over their inputs.  Link lists keep
+  their original order.
 
-  ## Performance
+  ## Validation
 
-  The current implementation uses `Enum.find_index` + `List.replace_at`
-  patterns, which are O(n) per write.  For a 4×4 array with 24 links
-  this is acceptable; for larger arrays an indexed map representation
-  should be considered.  See review item 2.1.
+  `validate_links!/1` raises if two links share the same `to` endpoint.
   """
 
   alias ExSystolic.Link
 
-  @type stream_key :: {term(), atom()}
+  @type stream_key :: {term(), Link.port_name()}
   @type input_streams :: %{stream_key() => [term()]}
-  @type tick_outputs :: %{term() => %{atom() => term()}}
+  @type tick_outputs :: %{term() => %{Link.port_name() => term()}}
   @type inputs_map :: %{stream_key() => term() | :empty}
+
+  @doc """
+  Raises `ArgumentError` if two links share a destination endpoint.
+  """
+  @spec validate_links!([Link.t()]) :: :ok
+  def validate_links!(links) do
+    _destinations =
+      Enum.reduce(links, %{}, fn link, acc ->
+        case Map.get(acc, link.to) do
+          nil ->
+            Map.put(acc, link.to, link.from)
+
+          existing ->
+            raise ArgumentError,
+                  "duplicate destination port #{inspect(link.to)}: already connected from #{inspect(existing)}, also from #{inspect(link.from)}"
+        end
+      end)
+
+    :ok
+  end
+
+  @doc """
+  Advances every link by one tick, decrementing in-flight delays.
+  """
+  @spec advance_links([Link.t()]) :: [Link.t()]
+  def advance_links(links), do: Enum.map(links, &Link.tick/1)
 
   @doc """
   Injects items from `input_streams` into the matching boundary link.
 
   For each `{coord, port}` key in `input_streams`:
 
-  - If the corresponding link is found and accepts the write, the
+  - If the corresponding link is found and accepts the inject, the
     head of the stream is consumed.  When the stream is exhausted the
     key is removed; otherwise the tail is retained.
   - If the link is full, the entire stream (including the head) is
     deferred to the next tick.
-  - If no matching link exists, the stream is silently dropped.
+  - If no matching link exists, raises `ArgumentError`.
 
   Returns `{updated_links, remaining_streams}`.
   """
   @spec inject_streams([Link.t()], input_streams()) :: {[Link.t()], input_streams()}
   def inject_streams(links, input_streams) do
-    Enum.reduce(input_streams, {links, %{}}, fn {key, stream}, {acc_links, acc_streams} ->
-      inject_one(acc_links, acc_streams, key, stream)
-    end)
+    index = index_by_to(links)
+
+    {links_tuple, remaining} =
+      Enum.reduce(input_streams, {List.to_tuple(links), %{}}, fn {key, stream}, {acc, streams} ->
+        inject_one(acc, streams, index, key, stream)
+      end)
+
+    {Tuple.to_list(links_tuple), remaining}
   end
 
-  defp inject_one(links, streams, {coord, port} = key, [val | rest]) do
-    idx = Enum.find_index(links, fn l -> l.to == {coord, port} end)
-    do_inject(links, streams, key, idx, val, rest)
+  defp inject_one(links, streams, _index, _key, []), do: {links, streams}
+
+  defp inject_one(links, streams, index, {coord, port} = key, [val | rest]) do
+    case Map.get(index, key) do
+      nil ->
+        raise ArgumentError,
+              "input stream #{inspect({coord, port})} has no matching link"
+
+      idx ->
+        inject_into_link(links, streams, idx, key, val, rest)
+    end
   end
 
-  defp inject_one(links, streams, _key, _stream), do: {links, streams}
-
-  defp do_inject(links, streams, _key, nil, _val, _rest), do: {links, streams}
-
-  defp do_inject(links, streams, key, idx, val, rest) do
-    link = Enum.at(links, idx)
-
-    case Link.write(link, val) do
+  defp inject_into_link(links, streams, idx, key, val, rest) do
+    case Link.inject(elem(links, idx), val) do
       {:ok, new_link} ->
-        new_links = List.replace_at(links, idx, new_link)
         new_streams = if rest == [], do: streams, else: Map.put(streams, key, rest)
-        {new_links, new_streams}
+        {put_elem(links, idx, new_link), new_streams}
 
       {:error, :full} ->
         {links, Map.put(streams, key, [val | rest])}
@@ -87,75 +112,113 @@ defmodule ExSystolic.Backend.LinkOps do
   end
 
   @doc """
-  Reads every link buffer once, returning the input map and drained
+  Reads every ready link value once, returning the input map and drained
   links.
 
   Each `{coord, port}` in `input_ports` is looked up in the link list:
 
-  - If a matching link exists, its head value is read (drained) and
+  - If a matching link exists, its head value is read when ready and
     placed in the output map; the link is updated to remove the head.
+    A value still in flight yields `:empty`.
   - If no matching link exists, the value is `:empty`.
 
   Returns `{inputs_map, drained_links}`.
   """
   @spec drain_links([Link.t()], [stream_key()]) :: {inputs_map(), [Link.t()]}
   def drain_links(links, input_ports) do
-    link_to_idx =
-      for {link, idx} <- Enum.with_index(links), into: %{}, do: {link.to, idx}
+    validate_links!(links)
+    index = index_by_to(links)
 
-    Enum.reduce(input_ports, {%{}, links}, fn {_coord, _port} = key, {acc_inputs, acc_links} ->
-      idx = Map.get(link_to_idx, key)
-      drain_one(acc_inputs, acc_links, key, idx)
-    end)
+    {inputs, links_tuple} =
+      Enum.reduce(input_ports, {%{}, List.to_tuple(links)}, fn key, {acc_inputs, acc_links} ->
+        drain_one(acc_inputs, acc_links, index, key)
+      end)
+
+    {inputs, Tuple.to_list(links_tuple)}
   end
 
-  defp drain_one(acc_inputs, acc_links, key, nil) do
-    {Map.put(acc_inputs, key, :empty), acc_links}
-  end
+  defp drain_one(acc_inputs, acc_links, index, key) do
+    case Map.get(index, key) do
+      nil ->
+        {Map.put(acc_inputs, key, :empty), acc_links}
 
-  defp drain_one(acc_inputs, acc_links, key, idx) do
-    link = Enum.at(acc_links, idx)
-    {val, new_link} = Link.read(link)
-    new_links = List.replace_at(acc_links, idx, new_link)
-    {Map.put(acc_inputs, key, val), new_links}
+      idx ->
+        link = elem(acc_links, idx)
+        {val, new_link} = Link.read(link)
+        {Map.put(acc_inputs, key, val), put_elem(acc_links, idx, new_link)}
+    end
   end
 
   @doc """
-  Writes PE outputs into the link whose `from` endpoint matches.
+  Writes PE outputs into every link whose `from` endpoint matches.
 
   For each `{coord, output_port_map}` in `tick_outputs`, every
-  `{port, value}` is written to the link with `from == {coord, port}`.
+  `{port, value}` is written to every matching link, so fan-out delivers
+  the same value to every destination.
 
-  Outputs with no matching link are silently dropped (typical for the
-  `:result` port which has no outgoing link).  Writes that fail
-  because the buffer is full are also silently dropped (back-pressure
-  is not modelled in the current backend).
+  Outputs with no matching link are dropped (typical for a result port
+  with no outgoing link).  Writes that fail because the buffer is full
+  are also dropped (back-pressure is not modelled).
 
   Returns the updated link list.
   """
   @spec write_pe_outputs([Link.t()], tick_outputs()) :: [Link.t()]
   def write_pe_outputs(links, tick_outputs) do
-    Enum.reduce(tick_outputs, links, &write_pe_output_set/2)
+    from_index = index_by_from(links)
+
+    links_tuple =
+      Enum.reduce(tick_outputs, List.to_tuple(links), fn {coord, outputs}, acc ->
+        write_pe_output_set(acc, from_index, coord, outputs)
+      end)
+
+    Tuple.to_list(links_tuple)
   end
 
-  defp write_pe_output_set({coord, outputs}, acc_links) do
-    Enum.reduce(outputs, acc_links, fn {port, value}, links ->
-      write_to_link(links, {coord, port}, value)
+  defp write_pe_output_set(links, from_index, coord, outputs) do
+    Enum.reduce(outputs, links, fn {port, value}, acc ->
+      write_to_links(acc, from_index, {coord, port}, value)
     end)
   end
 
-  defp write_to_link(links, from_key, value) do
-    idx = Enum.find_index(links, &(&1.from == from_key))
+  defp write_to_links(links, from_index, from_key, value) do
+    case Map.get(from_index, from_key) do
+      nil ->
+        links
 
-    if idx do
-      link = Enum.at(links, idx)
-
-      case Link.write(link, value) do
-        {:ok, new_link} -> List.replace_at(links, idx, new_link)
-        {:error, :full} -> links
-      end
-    else
-      links
+      indices ->
+        Enum.reduce(indices, links, fn idx, acc -> write_one(acc, idx, value) end)
     end
+  end
+
+  @doc """
+  Groups a drained inputs map by coordinate.
+
+  Returns `%{coord => %{port => value}}`.
+  """
+  @spec group_inputs(inputs_map()) :: %{term() => %{Link.port_name() => term() | :empty}}
+  def group_inputs(inputs_map) do
+    Enum.reduce(inputs_map, %{}, fn {{coord, port}, val}, acc ->
+      Map.update(acc, coord, %{port => val}, &Map.put(&1, port, val))
+    end)
+  end
+
+  defp write_one(links, idx, value) do
+    case Link.write(elem(links, idx), value) do
+      {:ok, new_link} -> put_elem(links, idx, new_link)
+      {:error, :full} -> links
+    end
+  end
+
+  defp index_by_to(links) do
+    links
+    |> Enum.with_index()
+    |> Map.new(fn {link, idx} -> {link.to, idx} end)
+  end
+
+  defp index_by_from(links) do
+    Enum.reduce(Enum.with_index(links), %{}, fn {link, idx}, acc ->
+      Map.update(acc, link.from, [idx], &[idx | &1])
+    end)
+    |> Map.new(fn {from, indices} -> {from, Enum.reverse(indices)} end)
   end
 end

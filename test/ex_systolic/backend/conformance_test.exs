@@ -52,6 +52,22 @@ defmodule ExSystolic.Backend.ConformanceTest do
       {array, 3, nil}
     end
 
+    def gemm_6x6 do
+      a = for i <- 1..6, do: for(j <- 1..6, do: i + j)
+      b = for i <- 1..6, do: for(j <- 1..6, do: i * j)
+      expected = GEMM.run(a, b)
+
+      array =
+        Array.new(rows: 6, cols: 6)
+        |> Array.fill(MAC)
+        |> Array.connect(:west_to_east)
+        |> Array.connect(:north_to_south)
+        |> Array.input(:west, GEMM.west_streams(a, 6, 6, 6))
+        |> Array.input(:north, GEMM.north_streams(b, 6, 6, 6))
+
+      {array, 17, expected}
+    end
+
     def sparse_input do
       array =
         Array.new(rows: 2, cols: 2)
@@ -105,15 +121,11 @@ defmodule ExSystolic.Backend.ConformanceTest do
     [ref | others] = results
 
     ref_events =
-      ref.trace.events
-      |> Enum.map(&{&1.tick, &1.coord, &1.state_before, &1.state_after})
-      |> Enum.sort()
+      Enum.map(ref.trace.events, &{&1.tick, &1.coord, &1.state_before, &1.state_after})
 
     for result <- others do
       result_events =
-        result.trace.events
-        |> Enum.map(&{&1.tick, &1.coord, &1.state_before, &1.state_after})
-        |> Enum.sort()
+        Enum.map(result.trace.events, &{&1.tick, &1.coord, &1.state_before, &1.state_after})
 
       assert result_events == ref_events,
              "Trace parity failed for #{inspect(backends)}"
@@ -159,6 +171,13 @@ defmodule ExSystolic.Backend.ConformanceTest do
 
     test "single PE trace: interpreted == partitioned" do
       assert_trace_parity([:interpreted, :partitioned], &Fixtures.single_pe/0)
+    end
+
+    test "6x6 GEMM trace with more than 32 PEs: interpreted == partitioned" do
+      assert_trace_parity(
+        [:interpreted, {:partitioned, tile_rows: 2, tile_cols: 2}],
+        &Fixtures.gemm_6x6/0
+      )
     end
   end
 

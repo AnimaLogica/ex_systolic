@@ -44,7 +44,7 @@ defmodule ExSystolic.Backend.InterpretedTest do
       link = Link.new({{0, 0}, :east}, {{0, 1}, :west})
       outputs = %{{0, 0} => %{east: 99, result: 99}}
       {new_links, _remaining} = Interpreted.write_outputs([link], outputs, %{})
-      {:ok, val} = Link.peek(Enum.at(new_links, 0))
+      {:ok, val} = new_links |> Enum.at(0) |> Link.tick() |> Link.peek()
       assert val == 99
     end
 
@@ -53,7 +53,7 @@ defmodule ExSystolic.Backend.InterpretedTest do
       {:ok, full_link} = Link.write(link, 42)
       outputs = %{{0, 0} => %{east: 99}}
       {new_links, _remaining} = Interpreted.write_outputs([full_link], outputs, %{})
-      {:ok, val} = Link.peek(Enum.at(new_links, 0))
+      {:ok, val} = new_links |> Enum.at(0) |> Link.tick() |> Link.peek()
       assert val == 42
     end
 
@@ -82,16 +82,17 @@ defmodule ExSystolic.Backend.InterpretedTest do
       refute Map.has_key?(remaining, {{0, 0}, :west})
     end
 
-    test "inject input with no matching link silently drops stream" do
+    test "inject input with no matching link raises ArgumentError" do
       input_streams = %{{{99, 99}, :west} => [10]}
-      {new_links, remaining} = Interpreted.write_outputs([], %{}, input_streams)
-      assert new_links == []
-      assert remaining == %{}
+
+      assert_raise ArgumentError, ~r/no matching link/, fn ->
+        Interpreted.write_outputs([], %{}, input_streams)
+      end
     end
 
     test "inject input deferred when link is full" do
       link = Link.new({{-1, 0}, :east}, {{0, 0}, :west}, capacity: 1)
-      {:ok, full_link} = Link.write(link, 42)
+      {:ok, full_link} = Link.inject(link, 42)
       input_streams = %{{{0, 0}, :west} => [99, 100]}
       {new_links, remaining} = Interpreted.write_outputs([full_link], %{}, input_streams)
       {:ok, val} = Link.peek(Enum.at(new_links, 0))

@@ -1,0 +1,251 @@
+# Positions and P&L
+
+## Section
+
+```elixir
+# Livebook ships Hex 2.7, which refuses public downloads when the local
+# Hex config still holds a stale repository key. Use an unauthenticated
+# Hex home so Mix.install can fetch Decimal.
+System.delete_env("HEX_API_KEY")
+hex_home = Path.join(System.tmp_dir!(), "ex_systolic_livebook_hex")
+File.mkdir_p!(hex_home)
+System.put_env("HEX_HOME", hex_home)
+
+repo_root = Path.expand("..", __DIR__)
+
+unless File.exists?(Path.join(repo_root, "mix.exs")) do
+  raise """
+  Open notebooks/positions_and_pnl.livemd from a clone of the repository.
+  Mix.install needs the local ExSystolic path and examples/finance sources.
+  """
+end
+
+Mix.install([
+  {:ex_systolic, path: repo_root},
+  {:decimal, "~> 2.0"},
+  {:kino, "~> 0.14"}
+])
+
+finance_lib = Path.join(repo_root, "examples/finance/lib")
+
+[
+  "finance.ex",
+  "finance/money.ex",
+  "finance/position.ex",
+  "finance/lifecycle.ex",
+  "finance/valuation.ex",
+  "finance/pnl.ex",
+  "finance/pes.ex",
+  "finance/book.ex"
+]
+|> Enum.each(fn file ->
+  path = Path.join(finance_lib, file)
+
+  unless File.exists?(path) do
+    raise "missing finance source #{path}"
+  end
+
+  Code.require_file(path)
+end)
+
+:ok
+```
+
+This notebook runs from a clone of the repository. It loads ExSystolic
+and the finance example by local path. Kino is installed with the other
+notebook dependencies because Mix.install starts a fresh runtime.
+
+## 1. The problem and a full-recalculation baseline
+
+A book of positions depends on trades, market prices, and lifecycle
+events. A correct baseline recomputes every instrument and the
+portfolio after every relevant update.
+
+```elixir
+alias ExSystolic.Examples.Finance.{Money, PnL, Position, Valuation}
+
+d = &Money.d/1
+
+baseline = fn ->
+  pos = Position.new()
+  {:ok, pos} = Position.apply_trade(pos, %{side: :buy, quantity: d.(100), price: d.(50)})
+  {:ok, pos} = Position.apply_trade(pos, %{side: :sell, quantity: d.(40), price: d.(55)})
+  mv = Valuation.market_value(%{quantity: pos.quantity, multiplier: pos.multiplier}, d.(53))
+  realized = PnL.realized(pos.proceeds, pos.cost_released)
+  unrealized = PnL.unrealized(pos.cost_basis, mv)
+  %{quantity: pos.quantity, realized: realized, unrealized: unrealized, total: Decimal.add(realized, unrealized)}
+end
+
+baseline_53 = baseline.()
+```
+
+## 2. Constructing the graph
+
+```elixir
+alias ExSystolic.Examples.Finance.Book
+alias ExSystolic.Incremental
+alias ExSystolic.Space.Graph
+
+instruments = [
+  %{id: "AAPL", kind: :equity, multiplier: 1},
+  %{id: "AAPL_C50", kind: :option, multiplier: 100, strike: 50}
+]
+
+{graph, pes} = Book.build(instruments)
+{:ok, engine} = Incremental.new(graph, pes, trace: :full)
+
+%{
+  nodes: Graph.coords(graph),
+  edges: Enum.map(graph.edges, &{&1.from, &1.to}),
+  inputs: graph.inputs,
+  order: Graph.topological_order(graph)
+}
+```
+
+## 3. Initial calculation
+
+```elixir
+d = &ExSystolic.Examples.Finance.Money.d/1
+
+trade = fn id, seq, side, qty, price ->
+  Book.event({:position, id}, :trades, seq, %{side: side, quantity: d.(qty), price: d.(price)})
+end
+
+price = fn id, rev, value ->
+  Book.latest({:valuation, id}, :price, rev, d.(value))
+end
+
+expiry = fn id, seq, settlement ->
+  Book.event({:lifecycle, id}, :expiry, seq, %{
+    id: {:expiry, seq},
+    strike: d.(50),
+    settlement_price: d.(settlement)
+  })
+end
+
+{:ok, engine, report} =
+  Incremental.run_epoch(engine, %{
+    epoch: 1,
+    updates: [
+      trade.("AAPL", 1, :buy, 100, 50),
+      trade.("AAPL", 2, :sell, 40, 55),
+      price.("AAPL", 1, 53),
+      trade.("AAPL_C50", 1, :buy, 10, 2),
+      expiry.("AAPL_C50", 1, 54)
+    ]
+  })
+
+{:ok, portfolio} = Incremental.node_outputs(engine, :portfolio)
+{report.evaluated, portfolio}
+```
+
+## 4. AAPL price update
+
+```elixir
+{:ok, before} = Incremental.node_outputs(engine, :portfolio)
+
+{:ok, engine, report} =
+  Incremental.run_epoch(engine, %{epoch: 2, updates: [price.("AAPL", 2, 54)]})
+
+{:ok, after_price} = Incremental.node_outputs(engine, :portfolio)
+
+%{
+  evaluated: report.evaluated,
+  skipped: report.skipped,
+  before: before,
+  after: after_price,
+  realized_unchanged: Decimal.equal?(before.realized, after_price.realized),
+  trace: Enum.map(engine.trace.events, &{&1.epoch, &1.step, &1.node, &1.changed, &1.suppressed})
+}
+```
+
+```elixir
+price_input = Kino.Input.number("AAPL price", default: 54)
+```
+
+```elixir
+chosen = Kino.Input.read(price_input)
+{:ok, preview, preview_report} =
+  Incremental.run_epoch(engine, %{epoch: 3, updates: [price.("AAPL", 3, chosen)]})
+
+{:ok, preview_port} = Incremental.node_outputs(preview, :portfolio)
+{preview_report.evaluated, preview_port}
+```
+
+## 5. Option expiry and duplicate handling
+
+```elixir
+{:ok, settled} = Incremental.node_state(engine, {:position, "AAPL_C50"})
+{:ok, engine_dup, dup_report} =
+  Incremental.run_epoch(engine, %{epoch: 3, updates: [expiry.("AAPL_C50", 1, 54)]})
+
+{:ok, realized} = Incremental.node_outputs(engine_dup, {:realized, "AAPL_C50"})
+{settled.quantity, settled.settled?, dup_report.ignored, realized.realized}
+```
+
+## 6. Correction and replay
+
+A corrected trade is replayed from a clean engine. The engine does not
+subtract an earlier P&L increment.
+
+```elixir
+replay = fn sell_price ->
+  {:ok, clean} = Book.new(instruments, trace: :full)
+
+  {:ok, clean, _} =
+    Incremental.run_epoch(clean, %{
+      epoch: 1,
+      updates: [trade.("AAPL", 1, :buy, 100, 50), trade.("AAPL", 2, :sell, 40, sell_price)]
+    })
+
+  {:ok, pos} = Incremental.node_state(clean, {:position, "AAPL"})
+  pos
+end
+
+%{original: replay.(55), corrected: replay.(50)}
+```
+
+## 7. Small benchmark
+
+```elixir
+ids = for i <- 1..20, do: "I#{i}"
+bench_instruments = Enum.map(ids, &%{id: &1, kind: :equity, multiplier: 1})
+{:ok, bench} = Book.new(bench_instruments)
+
+{setup_us, bench} =
+  :timer.tc(fn ->
+    updates =
+      Enum.flat_map(ids, fn id ->
+        [
+          Book.event({:position, id}, :trades, 1, %{side: :buy, quantity: d.(10), price: d.(10)}),
+          Book.latest({:valuation, id}, :price, 1, d.(11))
+        ]
+      end)
+
+    {:ok, next, _} = Incremental.run_epoch(bench, %{epoch: 1, updates: updates})
+    next
+  end)
+
+{price_us, {_bench, price_report}} =
+  :timer.tc(fn ->
+    {:ok, next, report} =
+      Incremental.run_epoch(bench, %{epoch: 2, updates: [Book.latest({:valuation, "I1"}, :price, 2, d.(12))]})
+
+    {next, report}
+  end)
+
+%{setup_us: setup_us, one_price_us: price_us, evaluated: price_report.evaluated, skipped: price_report.skipped}
+```
+
+## 8. Discussion
+
+A grid is a regular neighbourhood. A graph is an explicit dependency
+list. Incremental evaluation is a deterministic DAG pass with retained
+state, not a workflow engine and not a GenServer per position.
+
+Compared with a plain DAG evaluator, this design keeps PE locality,
+epochs, versions, and traces. Compared with a GenServer per position,
+it keeps a single-threaded commit and identical replay.
+
+Limitations: static DAG, interpreted incremental backend only,
+corrections by replay, long-only average cost, no tax lots.

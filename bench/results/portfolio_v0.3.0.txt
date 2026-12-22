@@ -1,0 +1,53 @@
+==> ex_systolic
+Compiling 3 files (.ex)
+Generated ex_systolic app
+Operating System: macOS
+CPU Information: Apple M1 Max
+Number of Available Cores: 10
+Available memory: 64 GB
+Elixir 1.19.5
+Erlang 28.3.1
+JIT enabled: true
+
+Benchmark suite executing with the following configuration:
+warmup: 1 s
+time: 2 s
+memory time: 500 ms
+reduction time: 0 ns
+parallel: 1
+inputs: none specified
+Estimated total run time: 17 s 500 ms
+Excluding outliers: false
+
+Benchmarking full_reprice_incremental ...
+Benchmarking many_prices_incremental ...
+Benchmarking one_price_full ...
+Benchmarking one_price_incremental ...
+Benchmarking one_trade_incremental ...
+Calculating statistics...
+Formatting results...
+
+Name                               ips        average  deviation         median         99th %
+one_price_full                 23.87 K       41.89 μs    ±91.39%       40.79 μs       58.76 μs
+one_price_incremental          17.14 K       58.35 μs    ±11.10%       57.33 μs       88.35 μs
+one_trade_incremental          13.19 K       75.83 μs    ±72.23%       72.38 μs      121.90 μs
+many_prices_incremental         5.12 K      195.44 μs    ±21.68%      187.63 μs      335.09 μs
+full_reprice_incremental        1.51 K      661.37 μs    ±75.02%      605.38 μs     1450.81 μs
+
+Comparison: 
+one_price_full                 23.87 K
+one_price_incremental          17.14 K - 1.39x slower +16.46 μs
+one_trade_incremental          13.19 K - 1.81x slower +33.93 μs
+many_prices_incremental         5.12 K - 4.67x slower +153.55 μs
+full_reprice_incremental        1.51 K - 15.79x slower +619.47 μs
+
+Memory usage statistics:
+
+Name                        Memory usage
+one_price_full                  58.82 KB
+one_price_incremental           59.77 KB - 1.02x memory usage +0.95 KB
+one_trade_incremental           72.77 KB - 1.24x memory usage +13.95 KB
+many_prices_incremental        169.33 KB - 2.88x memory usage +110.51 KB
+full_reprice_incremental       495.88 KB - 8.43x memory usage +437.05 KB
+
+**All measurements for memory usage were the same**

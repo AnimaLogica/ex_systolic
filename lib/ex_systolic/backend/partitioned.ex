@@ -65,7 +65,7 @@ defmodule ExSystolic.Backend.Partitioned do
 
   @behaviour ExSystolic.Backend
 
-  alias ExSystolic.{Array, TilePartitioner, Trace}
+  alias ExSystolic.{Array, Space.Grid2D, TilePartitioner, Trace}
   alias ExSystolic.Backend.{Interpreted, LinkOps}
 
   @doc """
@@ -78,6 +78,7 @@ defmodule ExSystolic.Backend.Partitioned do
   @impl true
   @spec run(Array.t(), keyword()) :: Array.t()
   def run(array, opts) do
+    ensure_grid2d!(array)
     ticks = Keyword.fetch!(opts, :ticks)
     step_opts = Keyword.take(opts, [:tile_rows, :tile_cols, :dispatch])
 
@@ -103,6 +104,8 @@ defmodule ExSystolic.Backend.Partitioned do
   """
   @spec step(Array.t(), keyword()) :: Array.t()
   def step(array, opts \\ []) do
+    ensure_grid2d!(array)
+
     %{
       pes: pes,
       links: links,
@@ -115,7 +118,10 @@ defmodule ExSystolic.Backend.Partitioned do
     dispatch = Keyword.get(opts, :dispatch, :tasks)
     tile_opts = Keyword.take(opts, [:tile_rows, :tile_cols])
 
-    {links_after_inject, remaining_streams} = LinkOps.inject_streams(links, input_streams)
+    links_advanced = LinkOps.advance_links(links)
+
+    {links_after_inject, remaining_streams} =
+      LinkOps.inject_streams(links_advanced, input_streams)
 
     input_ports =
       links_after_inject
@@ -170,9 +176,17 @@ defmodule ExSystolic.Backend.Partitioned do
   end
 
   defp dispatch_tiles(tiles, inputs_map, tick, trace_enabled, :pool) do
-    for tile <- tiles do
-      {tile, pool_dispatch_tile(tile.pes, inputs_map, tick, trace_enabled)}
-    end
+    ExSystolic.TaskSupervisor
+    |> Task.Supervisor.async_stream(
+      tiles,
+      fn tile ->
+        {tile, pool_dispatch_tile(tile.pes, inputs_map, tick, trace_enabled)}
+      end,
+      max_concurrency: System.schedulers_online(),
+      ordered: true,
+      timeout: :infinity
+    )
+    |> Enum.map(fn {:ok, result} -> result end)
   end
 
   defp dispatch_tiles(_tiles, _inputs_map, _tick, _trace_enabled, other) do
@@ -208,5 +222,12 @@ defmodule ExSystolic.Backend.Partitioned do
       end)
 
     {new_pes, tick_outputs, all_events}
+  end
+
+  defp ensure_grid2d!(%{space: {Grid2D, _opts}}), do: :ok
+
+  defp ensure_grid2d!(%{space: {space_mod, _opts}}) do
+    raise ArgumentError,
+          "partitioned backend requires ExSystolic.Space.Grid2D, got #{inspect(space_mod)}"
   end
 end

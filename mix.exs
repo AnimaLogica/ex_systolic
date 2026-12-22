@@ -2,7 +2,7 @@ defmodule ExSystolic.MixProject do
   use Mix.Project
 
   @source_url "https://github.com/thanos/ex_systolic"
-  @version "0.2.0"
+  @version "0.3.0"
 
   def project do
     [
@@ -68,7 +68,21 @@ defmodule ExSystolic.MixProject do
       extras: [
         "README.md": [title: "README"],
         "CHANGELOG.md": [title: "Changelog"],
-        LICENSE: [title: "License"]
+        LICENSE: [title: "License"],
+        "docs/tutorials/building_a_graph.md": [title: "Building a Graph"],
+        "docs/tutorials/incremental_evaluation_and_epochs.md": [
+          title: "Incremental Evaluation and Epochs"
+        ],
+        "docs/tutorials/building_financial_pes.md": [title: "Building Financial PEs"],
+        "docs/tutorials/reading_traces_and_measuring.md": [
+          title: "Reading Traces and Measuring Your Graph"
+        ],
+        "notebooks/positions_and_pnl.livemd": [title: "Positions and P&L"],
+        "notebooks/introduction_to_systolic_arrays.livemd": [
+          title: "Introduction to Systolic Arrays"
+        ],
+        "docs/phases/v0.3.0_design.md": [title: "v0.3.0 Design Note"],
+        "docs/phases/v0.3.0_final_report.md": [title: "v0.3.0 Final Report"]
       ],
       groups_for_modules: [
         Core: [
@@ -83,7 +97,15 @@ defmodule ExSystolic.MixProject do
         ],
         Space: [
           ExSystolic.Space,
-          ExSystolic.Space.Grid2D
+          ExSystolic.Space.Grid2D,
+          ExSystolic.Space.Graph
+        ],
+        Incremental: [
+          ExSystolic.Incremental,
+          ExSystolic.IncrementalPE,
+          ExSystolic.Incremental.Error,
+          ExSystolic.Incremental.Trace,
+          ExSystolic.Incremental.Trace.Event
         ],
         "Processing Elements": [ExSystolic.PE.MAC],
         Backends: [
@@ -110,6 +132,8 @@ defmodule ExSystolic.MixProject do
       {:excoveralls, "~> 0.18", only: :test},
       {:stream_data, "~> 1.2", only: [:test, :dev]},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
+      {:benchee, "~> 1.3", only: :dev, runtime: false},
+      {:telemetry, "~> 1.0"},
       {:poolex, "~> 1.2"}
     ]
   end

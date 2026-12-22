@@ -1,0 +1,230 @@
+defmodule ExSystolic.Space.GraphTest do
+  use ExUnit.Case, async: true
+
+  alias ExSystolic.{Array, Clock, Link}
+  alias ExSystolic.Space.Graph
+
+  defmodule PassPE do
+    @behaviour ExSystolic.PE
+
+    @impl true
+    def init(_opts), do: nil
+
+    @impl true
+    def step(state, inputs, _tick, _context) do
+      value =
+        inputs
+        |> Map.values()
+        |> Enum.find(state, &ExSystolic.PE.present?/1)
+
+      outputs =
+        if ExSystolic.PE.present?(value) do
+          %{out: value, left: value, right: value}
+        else
+          %{}
+        end
+
+      {value, outputs}
+    end
+  end
+
+  defp diamond do
+    Graph.new()
+    |> Graph.add_node(:src)
+    |> Graph.add_node(:left)
+    |> Graph.add_node(:right)
+    |> Graph.add_node(:join)
+    |> Graph.add_input(:src, :in)
+    |> Graph.connect({:src, :left}, {:left, :in})
+    |> Graph.connect({:src, :right}, {:right, :in})
+    |> Graph.connect({:left, :out}, {:join, :left})
+    |> Graph.connect({:right, :out}, {:join, :right})
+  end
+
+  describe "construction" do
+    test "enumerates nodes and edges in insertion order" do
+      graph = diamond()
+      assert Graph.coords(graph) == [:src, :left, :right, :join]
+
+      assert Enum.map(graph.edges, & &1.from) == [
+               {:src, :left},
+               {:src, :right},
+               {:left, :out},
+               {:right, :out}
+             ]
+    end
+
+    test "duplicate node raises" do
+      graph = Graph.new() |> Graph.add_node(:a)
+
+      assert_raise ArgumentError, ~r/duplicate node/, fn ->
+        Graph.add_node(graph, :a)
+      end
+    end
+
+    test "unknown node raises" do
+      assert_raise ArgumentError, ~r/unknown node/, fn ->
+        Graph.add_input(Graph.new(), :missing, :in)
+      end
+    end
+
+    test "duplicate destination port raises" do
+      graph =
+        Graph.new()
+        |> Graph.add_node(:a)
+        |> Graph.add_node(:b)
+        |> Graph.add_input(:b, :in)
+
+      assert_raise ArgumentError, ~r/duplicate destination port/, fn ->
+        Graph.connect(graph, {:a, :out}, {:b, :in})
+      end
+    end
+
+    test "invalid latency raises" do
+      graph = Graph.new() |> Graph.add_node(:a) |> Graph.add_node(:b)
+
+      assert_raise ArgumentError, ~r/invalid latency/, fn ->
+        Graph.connect(graph, {:a, :out}, {:b, :in}, latency: 0)
+      end
+    end
+  end
+
+  describe "queries" do
+    test "sources, sinks, incoming, outgoing" do
+      graph = diamond()
+      assert Graph.sources(graph) == [:src]
+      assert Graph.sinks(graph) == [:join]
+      assert length(Graph.outgoing(graph, :src)) == 2
+      assert length(Graph.incoming(graph, :join)) == 2
+    end
+
+    test "unconnected nodes are valid sources and sinks" do
+      graph = Graph.new() |> Graph.add_node(:lonely)
+      assert {:ok, _} = Graph.validate(graph)
+      assert Graph.sources(graph) == [:lonely]
+      assert Graph.sinks(graph) == [:lonely]
+    end
+
+    test "topological order breaks ties by insertion order" do
+      graph =
+        Graph.new()
+        |> Graph.add_node(:a)
+        |> Graph.add_node(:b)
+        |> Graph.add_node(:c)
+        |> Graph.connect({:a, :out}, {:c, :left})
+        |> Graph.connect({:b, :out}, {:c, :right})
+
+      assert Graph.topological_order(graph) == [:a, :b, :c]
+    end
+
+    test "fan-out neighbors return both destinations" do
+      graph = diamond()
+      neighbors = Graph.neighbors(:src, graph)
+      assert neighbors.left == :left
+      assert neighbors.right == :right
+    end
+
+    test "one source port can fan out to several destinations" do
+      graph =
+        Graph.new()
+        |> Graph.add_node(:src)
+        |> Graph.add_node(:left)
+        |> Graph.add_node(:right)
+        |> Graph.connect({:src, :out}, {:left, :in})
+        |> Graph.connect({:src, :out}, {:right, :in})
+
+      assert Graph.neighbors(:src, graph).out == [:left, :right]
+    end
+  end
+
+  describe "validation" do
+    test "detects cycles" do
+      graph =
+        Graph.new()
+        |> Graph.add_node(:a)
+        |> Graph.add_node(:b)
+        |> Graph.connect({:a, :out}, {:b, :in})
+        |> Graph.connect({:b, :out}, {:a, :in})
+
+      assert {:error, errors} = Graph.validate(graph)
+      assert Enum.any?(errors, &match?({:cycle, _}, &1))
+    end
+
+    test "validate_pes reports missing modules" do
+      graph = Graph.new() |> Graph.add_node(:a) |> Graph.add_node(:b)
+      assert {:error, [{:missing_pe, :b}]} = Graph.validate_pes(graph, %{a: {PassPE, nil}})
+    end
+  end
+
+  describe "clocked execution" do
+    test "fan-out from one port delivers the same value to both branches" do
+      graph =
+        Graph.new()
+        |> Graph.add_node(:src)
+        |> Graph.add_node(:left)
+        |> Graph.add_node(:right)
+        |> Graph.add_input(:src, :in)
+        |> Graph.connect({:src, :out}, {:left, :in})
+        |> Graph.connect({:src, :out}, {:right, :in})
+        |> Graph.validate!()
+
+      array =
+        Array.new(space: {Graph, graph})
+        |> Array.fill(PassPE)
+        |> Array.materialize_links()
+        |> Array.input(:in, [{:src, [9]}])
+
+      result = Clock.run(array, ticks: 2)
+      assert Array.result_map(result)[:left] == 9
+      assert Array.result_map(result)[:right] == 9
+    end
+
+    test "fan-out delivers the same value to both branches" do
+      graph = diamond() |> Graph.validate!()
+
+      array =
+        Array.new(space: {Graph, graph})
+        |> Array.fill(PassPE)
+        |> Array.materialize_links()
+        |> Array.input(:in, [{:src, [9]}])
+
+      result = Clock.run(array, ticks: 3)
+      assert Array.result_map(result)[:left] == 9
+      assert Array.result_map(result)[:right] == 9
+      assert Array.result_map(result)[:join] == 9
+    end
+
+    test "latency above 1 delays delivery" do
+      graph =
+        Graph.new()
+        |> Graph.add_node(:a)
+        |> Graph.add_node(:b)
+        |> Graph.add_input(:a, :in)
+        |> Graph.connect({:a, :out}, {:b, :in}, latency: 2)
+        |> Graph.validate!()
+
+      array =
+        Array.new(space: {Graph, graph})
+        |> Array.fill(PassPE)
+        |> Array.materialize_links()
+        |> Array.input(:in, [{:a, [5]}])
+
+      after_one = Clock.step(array)
+      assert Array.result_map(after_one)[:a] == 5
+      assert Array.result_map(after_one)[:b] == nil
+
+      after_two = Clock.step(after_one)
+      assert Array.result_map(after_two)[:b] == nil
+
+      after_three = Clock.step(after_two)
+      assert Array.result_map(after_three)[:b] == 5
+    end
+
+    test "all_links includes boundary and internal links" do
+      graph = diamond()
+      links = Graph.all_links(graph)
+      assert Enum.any?(links, &(&1.to == {:src, :in}))
+      assert Enum.any?(links, &match?(%Link{from: {:src, :left}, to: {:left, :in}}, &1))
+    end
+  end
+end
