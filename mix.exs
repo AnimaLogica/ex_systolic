@@ -119,7 +119,7 @@ defmodule ExSystolic.MixProject do
           ExSystolic.Tile,
           ExSystolic.TilePartitioner
         ],
-        Examples: [ExSystolic.Examples.GEMM]
+        Examples: [ExSystolic.Examples.GEMM, ExSystolic.Examples.RunningTotal]
       ]
     ]
   end

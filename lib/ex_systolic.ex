@@ -26,9 +26,10 @@ defmodule ExSystolic do
       │ Events  │           │ driver  │          │ (FIFOs) │  │  map    │
       └─────────┘           └─────────┘          └─────────┘  └─────────┘
 
-  All backends (interpreted, partitioned) execute the same six-step
-  sequence.  The partitioned backend parallelises step 3 (EXECUTE)
-  across tiles but preserves determinism via the BSP barrier.
+  Each tick starts with ADVANCE, which reduces the remaining delay of
+  values in flight.  All backends (interpreted, partitioned) execute the
+  same seven-step sequence.  The partitioned backend parallelises step 4
+  (EXECUTE) across tiles but preserves determinism via the BSP barrier.
 
   ## Tutorial & Examples
 
@@ -76,6 +77,7 @@ defmodule ExSystolic do
   | `ExSystolic.Tile` | Tile data structure for partitioned execution |
   | `ExSystolic.TilePartitioner` | Splits array into rectangular tiles |
   | `ExSystolic.Examples.GEMM` | General matrix multiply |
+  | `ExSystolic.Examples.RunningTotal` | Example incremental PE |
   """
 
   @doc """

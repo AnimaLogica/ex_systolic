@@ -233,6 +233,9 @@ defmodule ExSystolic.Array do
   historical peer mapping (`:east` <-> `:west`, `:north` <-> `:south`).
   Any other port name is used as both the source and destination port.
 
+  Raises `ArgumentError` if a destination port would have more than one
+  link, or if an `ExSystolic.Space.Graph` is invalid.
+
   This is an alternative to calling `connect/2` for each direction
   individually -- useful for custom spaces where directions are not
   known in advance.
@@ -248,7 +251,7 @@ defmodule ExSystolic.Array do
   @spec materialize_links(t()) :: t()
   def materialize_links(%{space: {space_mod, space_opts}, links: links} = array) do
     new_links =
-      if function_exported?(space_mod, :all_links, 1) do
+      if Code.ensure_loaded?(space_mod) and function_exported?(space_mod, :all_links, 1) do
         space_mod.all_links(space_opts)
       else
         neighbor_links(space_mod, space_opts)

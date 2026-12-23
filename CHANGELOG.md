@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ExSystolic.Space.Graph` -- directed acyclic topology with named ports, explicit external inputs, insertion-order enumeration, topological order, and structured validation
 - `ExSystolic.IncrementalPE` -- separate PE contract for incremental evaluation
+- `ExSystolic.Incremental.Error` -- structured errors, with a table of every reason
+- `ExSystolic.Examples.RunningTotal` -- example incremental PE
 - `ExSystolic.Incremental` -- deterministic interpreted epochs with `:latest` and `:events` ports, input versions, replay-based correction, and epoch reports
 - Incremental tracing modes: `:disabled`, `:full`, and `{:bounded, n}`
 - Telemetry event `[:ex_systolic, :incremental, :epoch]` with evaluated count, skipped count, and duration
@@ -30,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dispatch: :pool` checks out tiles concurrently. Results remain in tile order.
 - An input stream with no matching link raises `ArgumentError` instead of being dropped.
 - `Array.new/1`, `fill/2`, and `fill/3` enumerate `Space.coords/1`. `array.grid` is `nil` for non-Grid2D spaces.
+- The backend contract documents seven steps, starting with ADVANCE. A custom backend must call `LinkOps.advance_links/1` first in every tick.
 - Coordinates are `Space.coord()`. Ports may be `atom()` or `{atom(), term()}`.
 - Partitioned execution raises `ArgumentError` for non-Grid2D spaces.
 - Link operations index endpoints once per tick so cost grows with nodes plus links.

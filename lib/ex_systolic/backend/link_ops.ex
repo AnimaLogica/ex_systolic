@@ -30,13 +30,28 @@ defmodule ExSystolic.Backend.LinkOps do
 
   alias ExSystolic.Link
 
+  @typedoc "A PE coordinate and port, such as `{{0, 0}, :west}`."
   @type stream_key :: {term(), Link.port_name()}
+  @typedoc "External values still to be injected, by destination.  One value enters per tick."
   @type input_streams :: %{stream_key() => [term()]}
+  @typedoc "Outputs of one tick: `%{coord => %{port => value}}`."
   @type tick_outputs :: %{term() => %{Link.port_name() => term()}}
+  @typedoc "Inputs of one tick.  A port with nothing to read holds `:empty`."
   @type inputs_map :: %{stream_key() => term() | :empty}
 
   @doc """
-  Raises `ArgumentError` if two links share a destination endpoint.
+  Returns `:ok`, or raises `ArgumentError` if two links share a
+  destination port.
+
+  ## Examples
+
+      iex> alias ExSystolic.{Backend.LinkOps, Link}
+      iex> link = Link.new({:a, :out}, {:c, :in})
+      iex> LinkOps.validate_links!([link])
+      :ok
+      iex> LinkOps.validate_links!([link, Link.new({:b, :out}, {:c, :in})])
+      ** (ArgumentError) duplicate destination port {:c, :in}: already connected from {:a, :out}, also from {:b, :out}
+
   """
   @spec validate_links!([Link.t()]) :: :ok
   def validate_links!(links) do
@@ -57,6 +72,21 @@ defmodule ExSystolic.Backend.LinkOps do
 
   @doc """
   Advances every link by one tick, decrementing in-flight delays.
+
+  Call this first in every tick.  Without it, a value written by a PE
+  never becomes readable.
+
+  ## Examples
+
+      iex> alias ExSystolic.{Backend.LinkOps, Link}
+      iex> {:ok, link} = Link.write(Link.new({:a, :out}, {:b, :in}), 7)
+      iex> {inputs, _links} = LinkOps.drain_links([link], [{:b, :in}])
+      iex> inputs
+      %{{:b, :in} => :empty}
+      iex> {inputs, _links} = [link] |> LinkOps.advance_links() |> LinkOps.drain_links([{:b, :in}])
+      iex> inputs
+      %{{:b, :in} => 7}
+
   """
   @spec advance_links([Link.t()]) :: [Link.t()]
   def advance_links(links), do: Enum.map(links, &Link.tick/1)
@@ -74,6 +104,17 @@ defmodule ExSystolic.Backend.LinkOps do
   - If no matching link exists, raises `ArgumentError`.
 
   Returns `{updated_links, remaining_streams}`.
+
+  ## Examples
+
+      iex> alias ExSystolic.{Backend.LinkOps, Link}
+      iex> links = [Link.new({:input, :in}, {:a, :in})]
+      iex> {_links, remaining} = LinkOps.inject_streams(links, %{{:a, :in} => [1, 2]})
+      iex> remaining
+      %{{:a, :in} => [2]}
+      iex> LinkOps.inject_streams(links, %{{:b, :in} => [1]})
+      ** (ArgumentError) input stream {:b, :in} has no matching link
+
   """
   @spec inject_streams([Link.t()], input_streams()) :: {[Link.t()], input_streams()}
   def inject_streams(links, input_streams) do
@@ -122,7 +163,20 @@ defmodule ExSystolic.Backend.LinkOps do
     A value still in flight yields `:empty`.
   - If no matching link exists, the value is `:empty`.
 
-  Returns `{inputs_map, drained_links}`.
+  Returns `{inputs_map, drained_links}`.  Raises `ArgumentError` if two
+  links share a destination port.
+
+  ## Examples
+
+      iex> alias ExSystolic.{Backend.LinkOps, Link}
+      iex> links = [Link.new({:input, :in}, {:a, :in})]
+      iex> {links, _streams} = LinkOps.inject_streams(links, %{{:a, :in} => [5]})
+      iex> {inputs, links} = LinkOps.drain_links(links, [{:a, :in}, {:a, :other}])
+      iex> inputs
+      %{{:a, :in} => 5, {:a, :other} => :empty}
+      iex> links |> LinkOps.drain_links([{:a, :in}]) |> elem(0)
+      %{{:a, :in} => :empty}
+
   """
   @spec drain_links([Link.t()], [stream_key()]) :: {inputs_map(), [Link.t()]}
   def drain_links(links, input_ports) do
@@ -161,6 +215,17 @@ defmodule ExSystolic.Backend.LinkOps do
   are also dropped (back-pressure is not modelled).
 
   Returns the updated link list.
+
+  ## Examples
+
+      iex> alias ExSystolic.{Backend.LinkOps, Link}
+      iex> links = [Link.new({:a, :out}, {:b, :in}), Link.new({:a, :out}, {:c, :in})]
+      iex> links = LinkOps.write_pe_outputs(links, %{a: %{out: 7, result: 9}})
+      iex> {inputs, _links} =
+      ...>   links |> LinkOps.advance_links() |> LinkOps.drain_links([{:b, :in}, {:c, :in}])
+      iex> inputs
+      %{{:b, :in} => 7, {:c, :in} => 7}
+
   """
   @spec write_pe_outputs([Link.t()], tick_outputs()) :: [Link.t()]
   def write_pe_outputs(links, tick_outputs) do
@@ -194,6 +259,12 @@ defmodule ExSystolic.Backend.LinkOps do
   Groups a drained inputs map by coordinate.
 
   Returns `%{coord => %{port => value}}`.
+
+  ## Examples
+
+      iex> ExSystolic.Backend.LinkOps.group_inputs(%{{:a, :x} => 1, {:a, :y} => :empty, {:b, :x} => 2})
+      %{a: %{x: 1, y: :empty}, b: %{x: 2}}
+
   """
   @spec group_inputs(inputs_map()) :: %{term() => %{Link.port_name() => term() | :empty}}
   def group_inputs(inputs_map) do

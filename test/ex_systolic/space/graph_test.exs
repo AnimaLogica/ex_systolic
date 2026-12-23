@@ -150,6 +150,50 @@ defmodule ExSystolic.Space.GraphTest do
       assert Enum.any?(errors, &match?({:cycle, _}, &1))
     end
 
+    test "a cycle error lists only nodes on the cycle, in insertion order" do
+      graph =
+        [:up, :b, :a, :down]
+        |> Enum.reduce(Graph.new(), &Graph.add_node(&2, &1))
+        |> Graph.connect({:up, :out}, {:a, :up})
+        |> Graph.connect({:a, :out}, {:b, :in})
+        |> Graph.connect({:b, :out}, {:a, :in})
+        |> Graph.connect({:b, :out}, {:down, :in})
+
+      assert Graph.validate(graph) == {:error, [{:cycle, [:b, :a]}]}
+    end
+
+    test "unknown nodes at either end of an edge are reported" do
+      edges = [
+        %{from: {:a, :out}, to: {:missing_to, :in}, latency: 1},
+        %{from: {:missing_from, :out}, to: {:a, :in}, latency: 1}
+      ]
+
+      assert Graph.validate(%Graph{nodes: [:a], edges: edges}) ==
+               {:error, [{:unknown_node, :missing_to}, {:unknown_node, :missing_from}]}
+    end
+
+    test "topological_order raises for an unknown node" do
+      graph = %Graph{nodes: [:a], edges: [%{from: {:a, :out}, to: {:b, :in}, latency: 1}]}
+      message = "invalid graph: [unknown_node: :b]"
+      assert_raise ArgumentError, message, fn -> Graph.topological_order(graph) end
+    end
+
+    test "duplicate nodes and destinations in a hand-built graph are reported in order" do
+      graph = %Graph{
+        nodes: [:b, :a, :b, :a],
+        inputs: [{:b, :z}, {:b, :c}, {:b, :c}, {:b, :z}]
+      }
+
+      assert Graph.validate(graph) ==
+               {:error,
+                [
+                  {:duplicate_node, :b},
+                  {:duplicate_node, :a},
+                  {:duplicate_destination, {:b, :z}},
+                  {:duplicate_destination, {:b, :c}}
+                ]}
+    end
+
     test "validate_pes reports missing modules" do
       graph = Graph.new() |> Graph.add_node(:a) |> Graph.add_node(:b)
       assert {:error, [{:missing_pe, :b}]} = Graph.validate_pes(graph, %{a: {PassPE, nil}})
@@ -192,6 +236,34 @@ defmodule ExSystolic.Space.GraphTest do
       assert Array.result_map(result)[:left] == 9
       assert Array.result_map(result)[:right] == 9
       assert Array.result_map(result)[:join] == 9
+    end
+
+    test "a cyclic graph is rejected when its links are created" do
+      graph =
+        Graph.new()
+        |> Graph.add_node(:a)
+        |> Graph.add_node(:b)
+        |> Graph.connect({:a, :out}, {:b, :in})
+        |> Graph.connect({:b, :out}, {:a, :in})
+
+      array = Array.new(space: {Graph, graph}) |> Array.fill(PassPE)
+
+      assert_raise ArgumentError, ~r/cycle/, fn -> Array.materialize_links(array) end
+      assert_raise ArgumentError, ~r/cycle/, fn -> Array.connect(array, :all) end
+    end
+
+    test "a graph node without a PE is rejected before the first tick" do
+      graph = diamond()
+
+      array =
+        Array.new(space: {Graph, graph})
+        |> Array.put_pe(:src, PassPE)
+        |> Array.put_pe(:left, PassPE)
+        |> Array.materialize_links()
+
+      message = ~r/no PE assigned to graph nodes \[:right, :join\]/
+      assert_raise ArgumentError, message, fn -> Clock.run(array, ticks: 3) end
+      assert_raise ArgumentError, message, fn -> Clock.step(array) end
     end
 
     test "latency above 1 delays delivery" do

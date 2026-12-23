@@ -13,22 +13,24 @@ latency-1 chain for `n` ticks.
 
 | Job | Average | Memory |
 | --- | ---: | ---: |
-| chain_100_full | 0.60 µs | 0.00005 MB |
-| chain_1000_full | 3.15 µs | 0.00005 MB |
-| chain_10000_full | 31.26 µs | 0.00005 MB |
-| chain_100_incremental | 270.55 µs | 0.39 MB |
-| chain_1000_incremental | 11380.15 µs | 10.77 MB |
-| chain_10000_incremental | 1329569.21 µs | 780.20 MB |
-| fanout_100_incremental | 879.57 µs | 2.05 MB |
-| fanout_1000_incremental | 69198.67 µs | 192.27 MB |
-| fanout_10000_incremental | 9576981.99 µs | 23804.47 MB |
-| aggregate_100_incremental | 951.17 µs | 1.35 MB |
-| aggregate_1000_incremental | 41904.52 µs | 100.81 MB |
-| aggregate_10000_incremental | 5345300.25 µs | 11868.78 MB |
-| chain_100_clocked | 19358.13 µs | 41.25 MB |
-| chain_1000_clocked | 2622279.29 µs | 14681.51 MB |
+| chain_100_full | 0.38 µs | 0.00005 MB |
+| chain_1000_full | 3.17 µs | 0.00005 MB |
+| chain_10000_full | 33.6 µs | 0.00005 MB |
+| chain_100_incremental | 0.100 ms | 0.27 MB |
+| chain_1000_incremental | 1.18 ms | 2.95 MB |
+| chain_10000_incremental | 23.41 ms | 31.68 MB |
+| fanout_100_incremental | 0.138 ms | 0.35 MB |
+| fanout_1000_incremental | 1.85 ms | 4.22 MB |
+| fanout_10000_incremental | 38.56 ms | 50.07 MB |
+| aggregate_100_incremental | 0.175 ms | 0.38 MB |
+| aggregate_1000_incremental | 2.65 ms | 4.61 MB |
+| aggregate_10000_incremental | 58.87 ms | 54.64 MB |
+| chain_100_clocked | 19.25 ms | 41.17 MB |
+| chain_1000_clocked | 2798.96 ms | 14683.25 MB |
 
-On these synthetic graphs, incremental evaluation is slower than the
-plain full loop. The engine pays for immutable node maps, reports, and
-propagation. Clocked 1,000-node chains are slower still because they
-need about one tick per node.
+The `full` job copies a value and does no node work, so it is a lower
+bound and not a full recalculation. Every incremental job evaluates every
+node, which is the least favourable case.
+
+Clocked 1,000-node chains are slower because they need about one tick per
+node.

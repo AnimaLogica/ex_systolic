@@ -34,36 +34,36 @@ Calculating statistics...
 Formatting results...
 
 Name                                  ips        average  deviation         median         99th %
-chain_100_full                 1663410.14        0.60 μs  ±7381.77%        0.33 μs        0.88 μs
-chain_1000_full                 317261.46        3.15 μs   ±240.13%        3.04 μs        3.38 μs
-chain_10000_full                 31991.18       31.26 μs    ±71.20%       30.67 μs       47.05 μs
-chain_100_incremental             3696.23      270.55 μs   ±175.95%      238.96 μs      582.54 μs
-fanout_100_incremental            1136.92      879.57 μs    ±44.21%      814.52 μs     2058.78 μs
-aggregate_100_incremental         1051.34      951.17 μs    ±65.30%      880.71 μs     2337.18 μs
-chain_1000_incremental              87.87    11380.15 μs     ±4.27%    11262.19 μs    14359.86 μs
-chain_100_clocked                   51.66    19358.13 μs     ±3.66%    19289.04 μs    23824.68 μs
-aggregate_1000_incremental          23.86    41904.52 μs     ±7.49%    41109.25 μs    60760.04 μs
-fanout_1000_incremental             14.45    69198.67 μs     ±2.79%    68850.94 μs    75913.96 μs
-chain_10000_incremental              0.75  1329569.21 μs    ±23.96%  1329569.21 μs  1554842.13 μs
-chain_1000_clocked                   0.38  2622279.29 μs     ±0.00%  2622279.29 μs  2622279.29 μs
-aggregate_10000_incremental         0.187  5345300.25 μs     ±0.00%  5345300.25 μs  5345300.25 μs
-fanout_10000_incremental            0.104  9576981.99 μs     ±0.00%  9576981.99 μs  9576981.99 μs
+chain_100_full                 2604417.99     0.00038 ms  �1999.60%     0.00033 ms     0.00050 ms
+chain_1000_full                 315091.37     0.00317 ms   �195.03%     0.00308 ms     0.00346 ms
+chain_10000_full                 29755.92      0.0336 ms   �128.36%      0.0308 ms      0.0723 ms
+chain_100_incremental             9963.41       0.100 ms   �124.46%      0.0925 ms        0.24 ms
+fanout_100_incremental            7250.10       0.138 ms    �23.72%       0.131 ms        0.29 ms
+aggregate_100_incremental         5712.73       0.175 ms   �173.40%       0.158 ms        0.34 ms
+chain_1000_incremental             845.78        1.18 ms    �15.13%        1.14 ms        1.80 ms
+fanout_1000_incremental            540.60        1.85 ms    �34.76%        1.75 ms        2.91 ms
+aggregate_1000_incremental         377.32        2.65 ms    �54.78%        2.42 ms        5.81 ms
+chain_100_clocked                   51.96       19.25 ms     �5.16%       19.13 ms       27.72 ms
+chain_10000_incremental             42.72       23.41 ms     �8.53%       22.80 ms       29.78 ms
+fanout_10000_incremental            25.93       38.56 ms    �10.79%       37.19 ms       51.71 ms
+aggregate_10000_incremental         16.99       58.87 ms    �32.22%       50.89 ms      100.66 ms
+chain_1000_clocked                   0.36     2798.96 ms     �0.00%     2798.96 ms     2798.96 ms
 
 Comparison: 
-chain_100_full                 1663410.14
-chain_1000_full                 317261.46 - 5.24x slower +2.55 μs
-chain_10000_full                 31991.18 - 52.00x slower +30.66 μs
-chain_100_incremental             3696.23 - 450.03x slower +269.94 μs
-fanout_100_incremental            1136.92 - 1463.08x slower +878.97 μs
-aggregate_100_incremental         1051.34 - 1582.18x slower +950.57 μs
-chain_1000_incremental              87.87 - 18929.86x slower +11379.55 μs
-chain_100_clocked                   51.66 - 32200.52x slower +19357.53 μs
-aggregate_1000_incremental          23.86 - 69704.40x slower +41903.92 μs
-fanout_1000_incremental             14.45 - 115105.76x slower +69198.06 μs
-chain_10000_incremental              0.75 - 2211618.91x slower +1329568.61 μs
-chain_1000_clocked                   0.38 - 4361925.97x slower +2622278.69 μs
-aggregate_10000_incremental         0.187 - 8891426.65x slower +5345299.65 μs
-fanout_10000_incremental            0.104 - 15930448.97x slower +9576981.39 μs
+chain_100_full                 2604417.99
+chain_1000_full                 315091.37 - 8.27x slower +0.00279 ms
+chain_10000_full                 29755.92 - 87.53x slower +0.0332 ms
+chain_100_incremental             9963.41 - 261.40x slower +0.1000 ms
+fanout_100_incremental            7250.10 - 359.23x slower +0.138 ms
+aggregate_100_incremental         5712.73 - 455.90x slower +0.175 ms
+chain_1000_incremental             845.78 - 3079.30x slower +1.18 ms
+fanout_1000_incremental            540.60 - 4817.65x slower +1.85 ms
+aggregate_1000_incremental         377.32 - 6902.35x slower +2.65 ms
+chain_100_clocked                   51.96 - 50125.80x slower +19.25 ms
+chain_10000_incremental             42.72 - 60966.63x slower +23.41 ms
+fanout_10000_incremental            25.93 - 100434.37x slower +38.56 ms
+aggregate_10000_incremental         16.99 - 153313.12x slower +58.87 ms
+chain_1000_clocked                   0.36 - 7289654.93x slower +2798.96 ms
 
 Memory usage statistics:
 
@@ -71,16 +71,16 @@ Name                           Memory usage
 chain_100_full                   0.00005 MB
 chain_1000_full                  0.00005 MB - 1.00x memory usage +0 MB
 chain_10000_full                 0.00005 MB - 1.00x memory usage +0 MB
-chain_100_incremental               0.39 MB - 7378.71x memory usage +0.39 MB
-fanout_100_incremental              2.05 MB - 38335.14x memory usage +2.05 MB
-aggregate_100_incremental           1.35 MB - 25189.57x memory usage +1.35 MB
-chain_1000_incremental             10.77 MB - 201724.71x memory usage +10.77 MB
-chain_100_clocked                  41.25 MB - 772460.00x memory usage +41.25 MB
-aggregate_1000_incremental        100.81 MB - 1887582.00x memory usage +100.81 MB
-fanout_1000_incremental           192.27 MB - 3600217.43x memory usage +192.27 MB
-chain_10000_incremental           780.20 MB - 14608917.71x memory usage +780.20 MB
-chain_1000_clocked              14681.51 MB - 274904972.00x memory usage +14681.51 MB
-aggregate_10000_incremental     11868.78 MB - 222237799.71x memory usage +11868.78 MB
-fanout_10000_incremental        23804.47 MB - 445728447.71x memory usage +23804.47 MB
+chain_100_incremental               0.27 MB - 5097.43x memory usage +0.27 MB
+fanout_100_incremental              0.35 MB - 6467.57x memory usage +0.35 MB
+aggregate_100_incremental           0.38 MB - 7078.71x memory usage +0.38 MB
+chain_1000_incremental              2.95 MB - 55170.00x memory usage +2.95 MB
+fanout_1000_incremental             4.22 MB - 78986.43x memory usage +4.22 MB
+aggregate_1000_incremental          4.61 MB - 86384.00x memory usage +4.61 MB
+chain_100_clocked                  41.17 MB - 770842.14x memory usage +41.17 MB
+chain_10000_incremental            31.68 MB - 593177.00x memory usage +31.68 MB
+fanout_10000_incremental           50.07 MB - 937464.43x memory usage +50.07 MB
+aggregate_10000_incremental        54.64 MB - 1023121.43x memory usage +54.64 MB
+chain_1000_clocked              14683.25 MB - 274937622.29x memory usage +14683.25 MB
 
 **All measurements for memory usage were the same**

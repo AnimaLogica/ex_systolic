@@ -211,6 +211,41 @@ defmodule ExSystolic.ArrayTest do
       assert length(array.links) == expected
     end
 
+    test "uses all_links/1 of a space module that is not loaded yet" do
+      dir = Path.join(System.tmp_dir!(), "lazy_space_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+
+      # Outside releases, modules are loaded on first use.
+      source = """
+      defmodule ExSystolic.ArrayTest.LazySpace do
+        @behaviour ExSystolic.Space
+        def normalize(coord), do: {:ok, coord}
+        def neighbors(:a, _), do: %{out: :b}
+        def neighbors(_, _), do: %{}
+        def ports(_, _), do: [:in, :out]
+        def coords(_), do: [:a, :b]
+        def links(_, _), do: []
+        def all_links(_), do: [ExSystolic.Link.new({:a, :out}, {:b, :in})]
+      end
+      """
+
+      [{space, bytecode}] = Code.compile_string(source)
+      File.write!(Path.join(dir, "#{space}.beam"), bytecode)
+      :code.purge(space)
+      :code.delete(space)
+      Code.prepend_path(dir)
+
+      on_exit(fn ->
+        Code.delete_path(dir)
+        File.rm_rf!(dir)
+      end)
+
+      refute :code.is_loaded(space)
+
+      array = Array.new(space: {space, []}) |> Array.materialize_links()
+      assert Enum.map(array.links, &{&1.from, &1.to}) == [{{:a, :out}, {:b, :in}}]
+    end
+
     test "materialize_links creates only internal links (no boundary)" do
       array =
         Array.new(rows: 2, cols: 3)

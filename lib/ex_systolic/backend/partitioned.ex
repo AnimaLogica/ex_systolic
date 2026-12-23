@@ -6,12 +6,13 @@ defmodule ExSystolic.Backend.Partitioned do
   dispatches tile computations in parallel.  Each tick follows the
   Bulk Synchronous Parallel (BSP) model:
 
-  1. **Inject** -- push external input streams into boundary links
-  2. **Read** -- read all link buffers (globally, before any PE executes)
-  3. **Dispatch** -- submit tile PE computations in parallel
-  4. **Collect** -- gather all tile results
-  5. **Write** -- write all outputs into link buffers
-  6. **Record** -- merge trace events
+  1. **Advance** -- reduce the remaining delay of every value in flight
+  2. **Inject** -- push external input streams into boundary links
+  3. **Read** -- read all link buffers (globally, before any PE executes)
+  4. **Execute** -- run the PEs of each tile in parallel
+  5. **Collect** -- gather all tile results
+  6. **Write** -- write all outputs into link buffers
+  7. **Record** -- merge trace events
 
   ## Dispatch strategies
 
@@ -88,8 +89,8 @@ defmodule ExSystolic.Backend.Partitioned do
   @doc """
   Executes a single tick using the partitioned backend.
 
-  This is the BSP step: inject, read, dispatch, collect, write, record,
-  advance.  Links are managed globally (like the interpreted backend);
+  This is the BSP step: advance, inject, read, execute, collect, write,
+  record.  Links are managed globally (like the interpreted backend);
   only PE execution is parallelized across tiles.
 
   ## Examples

@@ -95,7 +95,7 @@ The ex_systolic PE behaviour is designed to support any semi-ring: future phases
 The entire execution is deterministic because:
 
 1. All data structures are immutable
-2. The tick order (inject, read, execute, collect, write, record) is fixed and documented as the BSP contract
+2. The tick order (advance, inject, read, execute, collect, write, record) is fixed and documented as the BSP contract
 3. PE step functions are pure (side effects are forbidden by contract)
 4. The partitioned backend uses `ordered: true` dispatch and sorts trace events by `{tick, coord}`
 
@@ -335,12 +335,13 @@ This demonstrates how swapping the semi-ring operations transforms the same syst
 
 Each PE is a pure state machine. Each link is a FIFO buffer. The clock drives execution tick by tick in a strict order:
 
-1. **INJECT** external inputs into boundary links
-2. **READ** all link buffers (consuming values from the previous tick)
-3. **EXECUTE** all PE step functions
-4. **COLLECT** all PE outputs
-5. **WRITE** PE outputs into link buffers (for the next tick)
-6. **RECORD** trace events (if tracing is enabled)
+1. **ADVANCE** values in flight, reducing their remaining delay
+2. **INJECT** external inputs into boundary links
+3. **READ** all ready link values
+4. **EXECUTE** all PE step functions
+5. **COLLECT** all PE outputs
+6. **WRITE** PE outputs into link buffers (readable from the next tick)
+7. **RECORD** trace events (if tracing is enabled)
 
 ### Module Map
 
@@ -368,6 +369,7 @@ Each PE is a pure state machine. Each link is a FIFO buffer. The clock drives ex
 | `ExSystolic.Tile` | Tile data structure for partitioned execution |
 | `ExSystolic.TilePartitioner` | Splits array into rectangular tiles |
 | `ExSystolic.Examples.GEMM` | General matrix multiply (demo/reference) |
+| `ExSystolic.Examples.RunningTotal` | Example incremental PE with both port kinds |
 
 ---
 

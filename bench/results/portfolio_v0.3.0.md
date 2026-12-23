@@ -10,14 +10,14 @@
 
 | Job | Average | Memory |
 | --- | ---: | ---: |
-| one_price_full | 41.89 µs | 58.82 KB |
-| one_price_incremental | 58.35 µs | 59.77 KB |
-| one_trade_incremental | 75.83 µs | 72.77 KB |
-| many_prices_incremental | 195.44 µs | 169.33 KB |
-| full_reprice_incremental | 661.37 µs | 495.88 KB |
+| one_price_full | 44.24 µs | 58.82 KB |
+| one_price_incremental | 17.65 µs | 25.79 KB |
+| one_trade_incremental | 25.11 µs | 37.91 KB |
+| many_prices_incremental | 60.10 µs | 101.63 KB |
+| full_reprice_incremental | 132.85 µs | 237.38 KB |
 
-A single price change evaluated 3 nodes and skipped 98. On this
-25-instrument book, that incremental epoch was still slower than a
-plain Decimal full recalculation of unrealized P&L (58.35 µs vs
-41.89 µs). Incremental evaluation wins on skipped work, not on this
-small wall-clock comparison.
+A single price change evaluated 3 nodes and skipped 98. The incremental
+epoch took 17.65 µs, compared with 44.24 µs for the full calculation.
+
+The full calculation covers only unrealized P&L. The incremental epoch
+also keeps realized P&L and the portfolio total up to date.

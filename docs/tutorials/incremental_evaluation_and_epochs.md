@@ -59,7 +59,14 @@ cumulative `:latest` total.
 
 Epoch numbers must increase. Each node runs at most once, in
 topological order. A node missing a required value is reported as
-waiting and keeps its events.
+waiting and keeps its events. A required `:events` input is ready only
+while events are pending, so declare it with `required: false` if the
+node must also react to its other inputs.
+
+An `:events` output must be a list. Writing to an undeclared port, a
+malformed batch, and any failure in a PE return
+`{:error, %ExSystolic.Incremental.Error{}}`. The epoch is abandoned and
+the previous engine stays usable.
 
 Latest revisions at or below the last accepted revision are ignored.
 Event sequence numbers start at 1 and must be contiguous. A gap
