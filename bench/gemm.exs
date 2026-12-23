@@ -3,13 +3,20 @@
 #   mix run bench/gemm.exs
 #   mix run bench/gemm.exs -- --baseline
 #
-# `--baseline` writes bench/results/gemm_v0.2.0_baseline.md
+# `--baseline` writes bench/results/gemm_v0.2.0_baseline.md.  It works only
+# with version 0.2.0, so that later figures cannot replace the baseline.
 
 Code.require_file("support.exs", __DIR__)
 
 alias ExSystolic.{Array, Clock, Examples.GEMM, PE.MAC}
 
 baseline? = "--baseline" in System.argv()
+version = :ex_systolic |> Application.spec(:vsn) |> to_string()
+
+if baseline? and version != "0.2.0" do
+  IO.puts(:stderr, "--baseline needs ex_systolic 0.2.0, but this is #{version}")
+  System.halt(1)
+end
 
 build_array = fn n ->
   a = for i <- 1..n, do: for(j <- 1..n, do: i + j)
@@ -59,9 +66,9 @@ jobs =
 
 suite =
   Benchee.run(jobs,
-    warmup: 1,
-    time: 3,
-    memory_time: 1,
+    warmup: 0.5,
+    time: 2.5,
+    memory_time: 0.5,
     print: [configuration: true, fast_warning: false]
   )
 

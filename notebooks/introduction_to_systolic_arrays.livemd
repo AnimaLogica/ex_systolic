@@ -1,10 +1,8 @@
 # Introduction to Systolic Arrays
 
-## Section
+## Setup
 
 ```elixir
-System.delete_env("HEX_API_KEY")
-
 Mix.install([
   {:ex_systolic, path: Path.expand("..", __DIR__)}
 ])
@@ -147,10 +145,8 @@ result = GEMM.run(a, b)
 inspect(result, charlists: :as_lists)
 ```
 
-The result should be:
-
-```
-[[19, 22], [43, 50]]
+```text
+"[[19, 22], [43, 50]]"
 ```
 
 ## Verifying by hand

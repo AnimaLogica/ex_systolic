@@ -54,8 +54,9 @@ defmodule ExSystolic.Examples.Finance.PE.Lifecycle do
 
   alias ExSystolic.Examples.Finance.Lifecycle
 
+  # The state is the strike.
   @impl true
-  def init(_opts), do: nil
+  def init(opts), do: Keyword.fetch!(opts, :strike)
 
   @impl true
   def ports do
@@ -66,15 +67,15 @@ defmodule ExSystolic.Examples.Finance.PE.Lifecycle do
   end
 
   @impl true
-  def update(_state, %{expiry: events}, _ctx) do
+  def update(strike, %{expiry: events}, _ctx) do
     Enum.reduce_while(events, {:ok, []}, fn event, {:ok, acc} ->
-      case Lifecycle.settle(event) do
+      case Lifecycle.settle(event, strike) do
         {:ok, settlement} -> {:cont, {:ok, acc ++ [settlement]}}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
     |> case do
-      {:ok, settlements} -> {:ok, nil, %{settlements: settlements}}
+      {:ok, settlements} -> {:ok, strike, %{settlements: settlements}}
       {:error, reason} -> {:error, reason}
     end
   end

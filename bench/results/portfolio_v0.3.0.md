@@ -5,19 +5,27 @@
 - Host: Apple M1 Max, 10 cores, 64 GB
 - Elixir: 1.19.5
 - OTP: 28
-- Workload: 25 equity instruments, each bought 10 at 10 and marked at 11
-- Graph size: 101 nodes
+- ex_systolic: 0.3.0
+- Measured: 2026-12-23
 
-| Job | Average | Memory |
-| --- | ---: | ---: |
-| one_price_full | 44.24 µs | 58.82 KB |
-| one_price_incremental | 17.65 µs | 25.79 KB |
-| one_trade_incremental | 25.11 µs | 37.91 KB |
-| many_prices_incremental | 60.10 µs | 101.63 KB |
-| full_reprice_incremental | 132.85 µs | 237.38 KB |
+The book has 25 equities, which gives 101 nodes. Both ways return the same
+realized, unrealized and total P&L, and the script checks that they agree.
+The full calculation uses the finance functions without the engine. Times
+are averages.
 
-A single price change evaluated 3 nodes and skipped 98. The incremental
-epoch took 17.65 µs, compared with 44.24 µs for the full calculation.
+| Change | Trades for each equity | Incremental | Full |
+| --- | ---: | ---: | ---: |
+| One price | 1 | 16.4 µs | 58.7 µs |
+| One trade | 1 | 24.1 µs | 53.6 µs |
+| Ten prices | 1 | 61.4 µs | 52.0 µs |
+| All prices | 1 | 135.9 µs | 54.8 µs |
+| One price | 100 | 18.2 µs | 2,100 µs |
+| One trade | 100 | 26.0 µs | 2,030 µs |
+| Ten prices | 100 | 58.2 µs | 1,990 µs |
+| All prices | 100 | 130 µs | 2,190 µs |
 
-The full calculation covers only unrealized P&L. The incremental epoch
-also keeps realized P&L and the portfolio total up to date.
+One price change evaluates 3 nodes.
+
+With a single trade each, a full calculation is faster once about ten prices
+change. With 100 trades each, incremental evaluation is faster in every case,
+because the engine keeps each position and does not repeat its trades.

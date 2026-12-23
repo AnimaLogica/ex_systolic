@@ -7,13 +7,13 @@ Erlang 28.3.1
 JIT enabled: true
 
 Benchmark suite executing with the following configuration:
-warmup: 1 s
-time: 3 s
-memory time: 1 s
+warmup: 500 ms
+time: 2 s 500 ms
+memory time: 500 ms
 reduction time: 0 ns
 parallel: 1
 inputs: none specified
-Estimated total run time: 45 s
+Estimated total run time: 31 s 500 ms
 Excluding outliers: false
 
 Benchmarking gemm_16x16_interpreted ...
@@ -29,47 +29,47 @@ Calculating statistics...
 Formatting results...
 
 Name                                   ips        average  deviation         median         99th %
-gemm_4x4_interpreted                864.43        1.16 ms     ±4.44%        1.15 ms        1.30 ms
-gemm_4x4_partitioned_tasks          509.73        1.96 ms     ±4.16%        1.94 ms        2.19 ms
-gemm_4x4_partitioned_pool           425.24        2.35 ms    ±16.22%        2.31 ms        2.73 ms
-gemm_8x8_interpreted                121.39        8.24 ms    ±22.44%        7.70 ms       17.71 ms
-gemm_8x8_partitioned_tasks           72.67       13.76 ms     ±6.64%       13.66 ms       19.69 ms
-gemm_8x8_partitioned_pool            65.98       15.16 ms     ±2.48%       15.15 ms       16.46 ms
-gemm_16x16_interpreted               16.85       59.34 ms     ±4.59%       58.51 ms       70.39 ms
-gemm_16x16_partitioned_pool           9.52      104.99 ms    ±13.84%      100.43 ms      155.31 ms
-gemm_16x16_partitioned_tasks          7.65      130.70 ms    ±26.73%      111.03 ms      205.38 ms
+gemm_4x4_interpreted               1505.82        0.66 ms   ±127.68%        0.58 ms        2.14 ms
+gemm_4x4_partitioned_tasks         1005.75        0.99 ms    ±22.03%        0.97 ms        1.30 ms
+gemm_4x4_partitioned_pool           497.95        2.01 ms   ±195.68%        1.57 ms        5.32 ms
+gemm_8x8_interpreted                237.14        4.22 ms     ±4.76%        4.21 ms        4.78 ms
+gemm_8x8_partitioned_tasks          161.88        6.18 ms     ±8.74%        6.05 ms        8.34 ms
+gemm_8x8_partitioned_pool           137.90        7.25 ms    ±26.04%        6.90 ms       13.29 ms
+gemm_16x16_interpreted               22.28       44.89 ms    ±41.19%       36.31 ms      119.96 ms
+gemm_16x16_partitioned_tasks         21.30       46.94 ms     ±8.76%       46.26 ms       73.50 ms
+gemm_16x16_partitioned_pool          16.28       61.44 ms    ±23.39%       56.77 ms      128.74 ms
 
-Comparison: 
-gemm_4x4_interpreted                864.43
-gemm_4x4_partitioned_tasks          509.73 - 1.70x slower +0.80 ms
-gemm_4x4_partitioned_pool           425.24 - 2.03x slower +1.19 ms
-gemm_8x8_interpreted                121.39 - 7.12x slower +7.08 ms
-gemm_8x8_partitioned_tasks           72.67 - 11.89x slower +12.60 ms
-gemm_8x8_partitioned_pool            65.98 - 13.10x slower +14.00 ms
-gemm_16x16_interpreted               16.85 - 51.29x slower +58.18 ms
-gemm_16x16_partitioned_pool           9.52 - 90.76x slower +103.83 ms
-gemm_16x16_partitioned_tasks          7.65 - 112.98x slower +129.54 ms
+Comparison:
+gemm_4x4_interpreted               1505.82
+gemm_4x4_partitioned_tasks         1005.75 - 1.50x slower +0.33 ms
+gemm_4x4_partitioned_pool           497.95 - 3.02x slower +1.34 ms
+gemm_8x8_interpreted                237.14 - 6.35x slower +3.55 ms
+gemm_8x8_partitioned_tasks          161.88 - 9.30x slower +5.51 ms
+gemm_8x8_partitioned_pool           137.90 - 10.92x slower +6.59 ms
+gemm_16x16_interpreted               22.28 - 67.60x slower +44.23 ms
+gemm_16x16_partitioned_tasks         21.30 - 70.69x slower +46.28 ms
+gemm_16x16_partitioned_pool          16.28 - 92.52x slower +60.78 ms
 
 Memory usage statistics:
 
 Name                                 average  deviation         median         99th %
-gemm_4x4_interpreted                 1.18 MB     ±0.00%        1.18 MB        1.18 MB
-gemm_4x4_partitioned_tasks           1.11 MB     ±0.00%        1.11 MB        1.11 MB
-gemm_4x4_partitioned_pool            1.15 MB     ±0.00%        1.15 MB        1.15 MB
-gemm_8x8_interpreted                13.65 MB     ±0.00%       13.65 MB       13.65 MB
-gemm_8x8_partitioned_tasks          12.17 MB     ±0.00%       12.17 MB       12.17 MB
-gemm_8x8_partitioned_pool           12.59 MB     ±0.00%       12.59 MB       12.59 MB
-gemm_16x16_interpreted             244.43 MB     ±0.03%      244.41 MB      244.65 MB
-gemm_16x16_partitioned_pool        233.47 MB     ±0.10%      233.52 MB      233.84 MB
-gemm_16x16_partitioned_tasks       229.12 MB     ±0.08%      229.13 MB      229.53 MB
+gemm_4x4_interpreted                 0.67 MB     ±0.00%        0.67 MB        0.67 MB
+gemm_4x4_partitioned_tasks           0.66 MB     ±0.00%        0.66 MB        0.66 MB
+gemm_4x4_partitioned_pool            0.66 MB     ±0.00%        0.66 MB        0.66 MB
+gemm_8x8_interpreted                 5.85 MB     ±0.06%        5.85 MB        5.85 MB
+gemm_8x8_partitioned_tasks           5.16 MB     ±0.00%        5.16 MB        5.16 MB
+gemm_8x8_partitioned_pool            5.15 MB     ±0.01%        5.15 MB        5.16 MB
+gemm_16x16_interpreted              50.21 MB     ±0.02%       50.21 MB       50.24 MB
+gemm_16x16_partitioned_tasks        43.33 MB     ±0.18%       43.35 MB       43.43 MB
+gemm_16x16_partitioned_pool         43.27 MB     ±0.10%       43.28 MB       43.34 MB
 
-Comparison: 
-gemm_4x4_interpreted                 1.18 MB
-gemm_4x4_partitioned_tasks           1.11 MB - 0.94x memory usage -0.07344 MB
-gemm_4x4_partitioned_pool            1.15 MB - 0.97x memory usage -0.02994 MB
-gemm_8x8_interpreted                13.65 MB - 11.56x memory usage +12.47 MB
-gemm_8x8_partitioned_tasks          12.17 MB - 10.31x memory usage +10.99 MB
-gemm_8x8_partitioned_pool           12.59 MB - 10.66x memory usage +11.41 MB
-gemm_16x16_interpreted             244.43 MB - 207.01x memory usage +243.25 MB
-gemm_16x16_partitioned_pool        233.47 MB - 197.73x memory usage +232.29 MB
-gemm_16x16_partitioned_tasks       229.12 MB - 194.05x memory usage +227.94 MB
+Comparison:
+gemm_4x4_interpreted                 0.67 MB
+gemm_4x4_partitioned_tasks           0.66 MB - 0.99x memory usage -0.00918 MB
+gemm_4x4_partitioned_pool            0.66 MB - 0.98x memory usage -0.01019 MB
+gemm_8x8_interpreted                 5.85 MB - 8.68x memory usage +5.18 MB
+gemm_8x8_partitioned_tasks           5.16 MB - 7.65x memory usage +4.48 MB
+gemm_8x8_partitioned_pool            5.15 MB - 7.64x memory usage +4.48 MB
+gemm_16x16_interpreted              50.21 MB - 74.48x memory usage +49.54 MB
+gemm_16x16_partitioned_tasks        43.33 MB - 64.27x memory usage +42.65 MB
+gemm_16x16_partitioned_pool         43.27 MB - 64.19x memory usage +42.60 MB

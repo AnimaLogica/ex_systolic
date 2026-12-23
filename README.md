@@ -107,6 +107,7 @@ Given the same array configuration and input streams, `Clock.run` always produce
 
 Add `ex_systolic` to your dependencies:
 
+<!-- not run: project configuration -->
 ```elixir
 def deps do
   [
@@ -115,25 +116,104 @@ def deps do
 end
 ```
 
-Then:
+Multiply two matrices on a 2x2 grid. `GEMM.west_streams/4` and
+`GEMM.north_streams/4` add the skew described above:
 
 ```elixir
-alias ExSystolic.{Array, Clock, PE.MAC}
+alias ExSystolic.{Array, Clock, Examples.GEMM, PE.MAC}
+
+a = [[1, 2], [3, 4]]
+b = [[5, 6], [7, 8]]
 
 array =
   Array.new(rows: 2, cols: 2)
   |> Array.fill(MAC)
   |> Array.connect(:west_to_east)
   |> Array.connect(:north_to_south)
-  |> Array.input(:west, [{{0, 0}, [1, 2]}, {{1, 0}, [3, 4]}])
-  |> Array.input(:north, [{{0, 0}, [5, 7]}, {{0, 1}, [6, 8]}])
+  |> Array.input(:west, GEMM.west_streams(a, 2, 2, 2))
+  |> Array.input(:north, GEMM.north_streams(b, 2, 2, 2))
 
-result = Clock.run(array, ticks: 5)
+array |> Clock.run(ticks: 5) |> Array.result_matrix()
+```
 
-# Or use the parallel backend for larger arrays
-result = Clock.run(array, ticks: 5, backend: :partitioned)
-result = Clock.run(array, ticks: 5, backend: :partitioned, tile_rows: 2, tile_cols: 2)
-result = Clock.run(array, ticks: 5, backend: :partitioned, dispatch: :pool)
+```text
+[[19, 22], [43, 50]]
+```
+
+The parallel backend gives the same result:
+
+```elixir
+array
+|> Clock.run(ticks: 5, backend: :partitioned, tile_rows: 1, tile_cols: 2)
+|> Array.result_matrix()
+```
+
+```text
+[[19, 22], [43, 50]]
+```
+
+### Run a graph
+
+A graph connects named ports, so each node receives only what it needs:
+
+```elixir
+alias ExSystolic.Space.Graph
+
+graph =
+  Graph.new()
+  |> Graph.add_node(:first)
+  |> Graph.add_node(:second)
+  |> Graph.add_input(:first, :west)
+  |> Graph.add_input(:first, :north)
+  |> Graph.add_input(:second, :north)
+  |> Graph.connect({:first, :result}, {:second, :west})
+
+# :first calculates 3 * 4. One tick later, :second multiplies that by 10.
+Array.new(space: {Graph, graph})
+|> Array.fill(MAC)
+|> Array.materialize_links()
+|> Array.input(:west, [{:first, [3]}])
+|> Array.input(:north, [{:first, [4]}, {:second, [0, 10]}])
+|> Clock.run(ticks: 2)
+|> Array.result_map()
+```
+
+```text
+%{first: 12, second: 120}
+```
+
+### Update a graph incrementally
+
+`ExSystolic.Incremental` evaluates only the nodes affected by a change.
+Here the total of the account is the opening balance of the group:
+
+```elixir
+alias ExSystolic.{Examples.RunningTotal, Incremental}
+
+accounts =
+  Graph.new()
+  |> Graph.add_node(:account)
+  |> Graph.add_node(:group)
+  |> Graph.add_input(:account, :opening)
+  |> Graph.add_input(:account, :amounts)
+  |> Graph.connect({:account, :total}, {:group, :opening})
+
+{:ok, engine} = Incremental.new(accounts, %{account: RunningTotal, group: RunningTotal})
+
+{:ok, engine, report} =
+  Incremental.run_epoch(engine, %{
+    epoch: 1,
+    updates: [
+      %{type: :latest, node: :account, port: :opening, revision: 1, value: 100},
+      %{type: :event, node: :account, port: :amounts, seq: 1, value: 25}
+    ]
+  })
+
+{report.evaluated, Incremental.node_outputs(engine, :group)}
+```
+
+```text
+{[:account, :group], {:ok, %{total: 125}}}
 ```
 
 ---
@@ -151,14 +231,21 @@ The two equivalent ways to construct a 3x3 array are:
 alias ExSystolic.Space.Grid2D
 
 # Classic API (backwards compatible)
-array = Array.new(rows: 3, cols: 3)
+classic = Array.new(rows: 3, cols: 3)
 
 # Explicit space API
-array = Array.new(space: {Grid2D, rows: 3, cols: 3})
+explicit = Array.new(space: {Grid2D, rows: 3, cols: 3})
+
+classic == explicit
+```
+
+```text
+true
 ```
 
 A custom space implements the `ExSystolic.Space` behaviour:
 
+<!-- not run: outline only -->
 ```elixir
 defmodule MySpace do
   @behaviour ExSystolic.Space
@@ -193,10 +280,10 @@ pluggable.
 The `ExSystolic.Examples.GEMM` module provides a ready-made systolic GEMM:
 
 ```elixir
-iex> alias ExSystolic.Examples.GEMM
-iex> A = [[1, 2], [3, 4]]
-iex> B = [[5, 6], [7, 8]]
-iex> GEMM.run(A, B)
+GEMM.run([[1, 2], [3, 4]], [[5, 6], [7, 8]])
+```
+
+```text
 [[19, 22], [43, 50]]
 ```
 
@@ -210,6 +297,7 @@ Convolution is a fundamental operation in image processing and neural networks. 
 
 Consider a 3x3 Sobel edge-detection kernel applied to a grayscale image. Each output pixel is the sum of element-wise products between the kernel and a 3x3 patch of the image.
 
+<!-- not run: the image streams are not defined -->
 ```elixir
 defmodule SobelPE do
   @behaviour ExSystolic.PE
@@ -293,25 +381,36 @@ defmodule TropicalMAC do
   end
 end
 
-# Compute all-pairs shortest paths via repeated squaring
-# adjacency_matrix[i][j] = edge weight, or :infinity if no edge
-alias ExSystolic.{Array, Clock, Examples.GEMM}
+# Edge weights between three nodes, or :infinity if there is no edge.
+distances = [[0, 4, 9], [:infinity, 0, 1], [2, :infinity, 0]]
+columns = Enum.zip_with(distances, & &1)
 
-n = length(adjacency_matrix)
-ticks = 3 * n - 1
+# Pad with :infinity.  GEMM pads with 0, which here would mean a free route.
+skew = fn rows ->
+  for {row, i} <- Enum.with_index(rows), do: List.duplicate(:infinity, i) ++ row
+end
 
-array =
-  Array.new(rows: n, cols: n)
-  |> Array.fill(TropicalMAC)
-  |> Array.connect(:west_to_east)
-  |> Array.connect(:north_to_south)
-  |> Array.input(:west, GEMM.west_streams(adjacency_matrix, n, n, n))
-  |> Array.input(:north, GEMM.north_streams(adjacency_matrix, n, n, n))
+n = length(distances)
+rows_in = distances |> skew.() |> Enum.with_index(fn row, i -> {{i, 0}, row} end)
+columns_in = columns |> skew.() |> Enum.with_index(fn column, j -> {{0, j}, column} end)
 
-# One round gives 2-hop shortest paths
-result = Clock.run(array, ticks: ticks)
-two_hop_distances = Array.result_matrix(result)
+Array.new(rows: n, cols: n)
+|> Array.fill(TropicalMAC)
+|> Array.connect(:west_to_east)
+|> Array.connect(:north_to_south)
+|> Array.input(:west, rows_in)
+|> Array.input(:north, columns_in)
+|> Clock.run(ticks: 3 * n - 1)
+|> Array.result_matrix()
 ```
+
+```text
+[[0, 4, 5], [3, 0, 1], [2, 6, 0]]
+```
+
+The route from node 0 to node 2 now costs 5, through node 1, instead of 9.
+One round finds the best routes of up to two edges. Repeat it with the
+result to allow longer routes.
 
 This demonstrates how swapping the semi-ring operations transforms the same systolic architecture from matrix multiplication into graph algorithms -- the core insight behind GraphBLAS.
 
@@ -375,25 +474,25 @@ Each PE is a pure state machine. Each link is a FIFO buffer. The clock drives ex
 
 ## Tracing
 
-Enable tracing to inspect every PE step at every tick:
+Enable tracing to inspect every PE step. This continues the Quick Start:
 
 ```elixir
-array =
-  Array.new(rows: 2, cols: 2)
-  |> Array.fill(MAC)
-  |> Array.connect(:west_to_east)
-  |> Array.connect(:north_to_south)
-  |> Array.input(:west, ...)
-  |> Array.input(:north, ...)
-  |> Array.trace(true)
+result = array |> Array.trace(true) |> Clock.run(ticks: 5)
 
-result = Clock.run(array, ticks: 5)
-
-for event <- result.trace.events do
-  IO.puts("Tick #{event.tick} PE#{inspect(event.coord)}: " <>
-    "inputs=#{inspect(event.inputs)} " <>
-    "#{event.state_before} -> #{event.state_after}")
+# Events are stored newest first.
+for event <- Enum.reverse(result.trace.events), event.coord == {1, 1} do
+  {event.tick, event.inputs, event.state_after}
 end
+```
+
+```text
+[
+  {0, %{west: :empty, north: :empty}, 0},
+  {1, %{west: 0, north: 0}, 0},
+  {2, %{west: 3, north: 6}, 18},
+  {3, %{west: 4, north: 8}, 50},
+  {4, %{west: 0, north: 0}, 50}
+]
 ```
 
 ---
@@ -410,18 +509,24 @@ defmodule MyPE do
   def init(opts), do: Keyword.get(opts, :initial, 0)
 
   @impl true
-  def step(state, inputs, tick, context) do
-    # Pure function: state + inputs -> {new_state, outputs}
-    # Use PE.value/2 to handle :empty / nil inputs idiomatically
-    west_val = ExSystolic.PE.value(Map.get(inputs, :west), 0)
-    {new_state, %{result: new_state, east: west_val}}
+  def step(state, inputs, _tick, _context) do
+    # PE.value/2 replaces a missing input with a default.
+    west = ExSystolic.PE.value(Map.get(inputs, :west), 0)
+    new_state = state + west
+    {new_state, %{result: new_state, east: west}}
   end
 end
 
-array =
-  Array.new(rows: 2, cols: 2)
-  |> Array.fill(MyPE)
-  |> Array.connect(:west_to_east)
+Array.new(rows: 1, cols: 2)
+|> Array.fill(MyPE)
+|> Array.connect(:west_to_east)
+|> Array.input(:west, [{{0, 0}, [1, 2, 3]}])
+|> Clock.run(ticks: 4)
+|> Array.result_matrix()
+```
+
+```text
+[[6, 6]]
 ```
 
 The PE does not know where it is in the array (the `context` map provides `coord` but the PE may ignore it), what its neighbours are doing, or what other PEs exist. This locality is what makes systolic arrays scale.
@@ -494,6 +599,7 @@ The PE does not know where it is in the array (the `context` map provides `coord
 
 ## Installation
 
+<!-- not run: project configuration -->
 ```elixir
 def deps do
   [

@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Telemetry event `[:ex_systolic, :incremental, :epoch]` with evaluated count, skipped count, and duration
 - `Array.put_pe/4` -- assign a PE and options to one node
 - Optional `Space.all_links/1` callback used by `Array.materialize_links/1`
-- `bench/` with Benchee, GEMM baseline, graph, and portfolio measurements
+- `Backend.Interpreted.execute_pes/4` -- runs part of an array from inputs already grouped by coordinate
+- `bench/` with Benchee, GEMM baseline, graph, and portfolio measurements. Graph and portfolio jobs are compared with a full recalculation that gives the same results.
+- `scripts/verify_docs.exs` -- runs the code in the README, tutorials and notebooks, and checks the results they state. CI runs it.
 - Finance example Mix project at `examples/finance/`
 - Livebook `notebooks/positions_and_pnl.livemd` and four tutorials under `docs/tutorials/`
 - Direct `:telemetry` dependency
@@ -35,7 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The backend contract documents seven steps, starting with ADVANCE. A custom backend must call `LinkOps.advance_links/1` first in every tick.
 - Coordinates are `Space.coord()`. Ports may be `atom()` or `{atom(), term()}`.
 - Partitioned execution raises `ArgumentError` for non-Grid2D spaces.
-- Link operations index endpoints once per tick so cost grows with nodes plus links.
+- Link operations walk the link list once, so the cost of a tick grows with nodes plus links.
+- `Array.materialize_links/1` raises `ArgumentError` for a space without `all_links/1` that has ports other than `:north`, `:south`, `:east` and `:west`. The destination port is not known.
+- Partitioned dispatch sends each tile only its own inputs, and divides the array into tiles once per run.
 
 ### Migration notes
 
@@ -47,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fan-out, shared input ports, latency, graph construction, named ports, partitioned non-grid handling, trace order, Poolex dispatch, unmatched inputs, and tick scaling defects listed in the v0.3.0 design note.
+- `dispatch: :pool` could fail when Poolex stopped a worker that was already running another tile.
+- The README quick start and shortest-path examples gave wrong results.
 
 ## [0.2.0] - 2025-05-03
 

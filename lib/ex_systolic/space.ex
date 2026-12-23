@@ -118,7 +118,9 @@ defmodule ExSystolic.Space do
   Returns every link for this space configuration.
 
   Optional.  When present, `Array.materialize_links/1` uses this
-  callback instead of walking `neighbors/2`.
+  callback instead of walking `neighbors/2`.  A space with ports other
+  than `:north`, `:south`, `:east` and `:west` must implement it to use
+  `Array.materialize_links/1`.
   """
   @callback all_links(opts :: term()) :: [ExSystolic.Link.t()]
 

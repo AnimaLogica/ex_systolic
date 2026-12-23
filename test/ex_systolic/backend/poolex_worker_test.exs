@@ -18,7 +18,7 @@ defmodule ExSystolic.Backend.PoolexWorkerTest do
       {:ok, pid} = PoolexWorker.start_link()
 
       pes = %{{0, 0} => {MAC, 0}}
-      inputs = %{{{0, 0}, :west} => 3, {{0, 0}, :north} => 4}
+      inputs = %{{0, 0} => %{west: 3, north: 4}}
 
       result =
         GenServer.call(pid, {:run_tile, pes, inputs, 0, true})
@@ -35,7 +35,7 @@ defmodule ExSystolic.Backend.PoolexWorkerTest do
       {:ok, pid} = PoolexWorker.start_link()
 
       pes = %{{0, 0} => {MAC, 0}}
-      inputs = %{{{0, 0}, :west} => 3, {{0, 0}, :north} => 4}
+      inputs = %{{0, 0} => %{west: 3, north: 4}}
 
       {_, _, events} =
         GenServer.call(pid, {:run_tile, pes, inputs, 0, false})

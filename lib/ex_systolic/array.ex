@@ -229,12 +229,15 @@ defmodule ExSystolic.Array do
   Materializes all links for the array using its Space module.
 
   If the space exports `all_links/1`, that callback is used.  Otherwise
-  links are created from `neighbors/2`.  Compass ports keep the
-  historical peer mapping (`:east` <-> `:west`, `:north` <-> `:south`).
-  Any other port name is used as both the source and destination port.
+  links are created from `neighbors/2`, which works only for compass
+  ports: `:east` leads to `:west`, `:north` to `:south`, and the reverse.
 
-  Raises `ArgumentError` if a destination port would have more than one
-  link, or if an `ExSystolic.Space.Graph` is invalid.
+  Raises `ArgumentError` if:
+
+  - a space without `all_links/1` has a neighbour on any other port,
+    because `neighbors/2` does not say which port it leads to
+  - a destination port would have more than one link
+  - an `ExSystolic.Space.Graph` is invalid
 
   This is an alternative to calling `connect/2` for each direction
   individually -- useful for custom spaces where directions are not
@@ -270,15 +273,20 @@ defmodule ExSystolic.Array do
         {port, neighbor} <- neighbors,
         dest <- List.wrap(neighbor),
         dest != nil do
-      Link.new({coord, port}, {dest, peer_port(port)})
+      Link.new({coord, port}, {dest, peer_port!(space_mod, port)})
     end
   end
 
-  defp peer_port(:east), do: :west
-  defp peer_port(:west), do: :east
-  defp peer_port(:north), do: :south
-  defp peer_port(:south), do: :north
-  defp peer_port(port), do: port
+  defp peer_port!(_space_mod, :east), do: :west
+  defp peer_port!(_space_mod, :west), do: :east
+  defp peer_port!(_space_mod, :north), do: :south
+  defp peer_port!(_space_mod, :south), do: :north
+
+  defp peer_port!(space_mod, port) do
+    raise ArgumentError,
+          "cannot tell which port #{inspect(port)} leads to; " <>
+            "implement all_links/1 in #{inspect(space_mod)}"
+  end
 
   @doc """
   Attaches external input streams to the array.

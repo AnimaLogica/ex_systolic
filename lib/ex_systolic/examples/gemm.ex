@@ -27,14 +27,14 @@ defmodule ExSystolic.Examples.GEMM do
 
   ## Examples
 
-      iex> A = [[1, 2], [3, 4]]
-      iex> B = [[5, 6], [7, 8]]
-      iex> ExSystolic.Examples.GEMM.run(A, B)
+      iex> a = [[1, 2], [3, 4]]
+      iex> b = [[5, 6], [7, 8]]
+      iex> ExSystolic.Examples.GEMM.run(a, b)
       [[19, 22], [43, 50]]
 
-      iex> A = [[2, 0, 1], [3, 1, 2]]
-      iex> B = [[1, 2], [0, 3], [4, 1]]
-      iex> ExSystolic.Examples.GEMM.run(A, B)
+      iex> a = [[2, 0, 1], [3, 1, 2]]
+      iex> b = [[1, 2], [0, 3], [4, 1]]
+      iex> ExSystolic.Examples.GEMM.run(a, b)
       [[6, 5], [11, 11]]
 
   """

@@ -50,16 +50,17 @@ defmodule ExSystolic.Backend.PoolexWorker do
   def init(_args), do: {:ok, nil}
 
   @doc """
-  Executes a tile's PE step.  Delegates to
-  `Interpreted.execute_tick/4`.
+  Executes the PEs of one tile.  Delegates to
+  `ExSystolic.Backend.Interpreted.execute_pes/4`, so `inputs` is grouped
+  by coordinate.
 
   This function is called via `GenServer.call/2` from the partitioned
   backend.  It is a pure function: the same inputs always produce the
   same outputs.
   """
   @impl true
-  def handle_call({:run_tile, pes, inputs_map, tick, trace_enabled}, _from, state) do
-    result = Interpreted.execute_tick(pes, inputs_map, tick, trace_enabled)
+  def handle_call({:run_tile, pes, inputs, tick, trace_enabled}, _from, state) do
+    result = Interpreted.execute_pes(pes, inputs, tick, trace_enabled)
     {:reply, result, state}
   end
 end

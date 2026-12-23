@@ -24,6 +24,7 @@ defmodule ExSystolic.IncrementalPE do
   | Input when nothing arrived | The last value, or no key if there is none | `[]` |
   | Output | Any term | A list of events, in order |
   | Unchanged output | Suppressed | Never suppressed |
+  | Input required by default | Yes | No |
 
   Two identical sales must both count.  Send them as events, or send a
   cumulative total on a `:latest` port.
@@ -79,15 +80,16 @@ defmodule ExSystolic.IncrementalPE do
   - `:dir` -- `:in` or `:out`
   - `:kind` -- `:latest` or `:events`.  An edge must join ports of the
     same kind.
-  - `:required` -- for inputs only, default `true`.  The node waits until
-    every required input is ready.  A required `:events` input is ready
-    only while events are pending, so use `false` if the node must also
-    react to its other inputs.
+  - `:required` -- for inputs only.  The node waits until every required
+    input is ready.  The default is `true` for `:latest` and `false` for
+    `:events`.  A required `:events` input is ready only while events are
+    pending, so `true` makes the node ignore its other inputs until an
+    event arrives.
 
   Examples:
 
       %{name: :price, dir: :in, kind: :latest}
-      %{name: :trades, dir: :in, kind: :events, required: false}
+      %{name: :trades, dir: :in, kind: :events}
       %{name: :holding, dir: :out, kind: :latest}
   """
   @type port_spec :: %{

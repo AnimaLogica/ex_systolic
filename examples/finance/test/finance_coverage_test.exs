@@ -15,17 +15,17 @@ defmodule ExSystolic.Examples.FinanceCoverageTest do
   end
 
   test "Lifecycle rejects an invalid expiry and prices an out-of-the-money call at zero" do
-    assert {:error, {:invalid_expiry, %{}}} = Lifecycle.settle(%{})
+    assert {:error, {:invalid_expiry, %{}}} = Lifecycle.settle(%{}, d(50))
 
     {:ok, settlement} =
-      Lifecycle.settle(%{id: :otm, strike: d(50), settlement_price: d(40)})
+      Lifecycle.settle(%{id: :otm, settlement_price: d(40)}, d(50))
 
     assert Decimal.equal?(settlement.payout_per_share, d(0))
   end
 
   test "Lifecycle PE returns an error for an invalid expiry event" do
     assert {:error, {:invalid_expiry, %{bad: true}}} =
-             PE.Lifecycle.update(nil, %{expiry: [%{bad: true}]}, %{})
+             PE.Lifecycle.update(d(50), %{expiry: [%{bad: true}]}, %{})
   end
 
   test "Valuation handles a missing holding, a flat book, and an unpriced open quantity" do
@@ -47,6 +47,11 @@ defmodule ExSystolic.Examples.FinanceCoverageTest do
 
     assert {:error, :invalid_quantity} =
              Position.apply_trade(pos, %{side: :sell, quantity: d(-1), price: d(10)})
+
+    for side <- [:buy, :sell] do
+      assert {:error, :invalid_price} =
+               Position.apply_trade(pos, %{side: side, quantity: d(1), price: d("-0.01")})
+    end
 
     assert {:error, {:invalid_trade, %{side: :hold}}} =
              Position.apply_trade(pos, %{side: :hold})
@@ -73,8 +78,15 @@ defmodule ExSystolic.Examples.FinanceCoverageTest do
              Position.apply_events(bought, [], [%{}])
   end
 
+  test "Book rejects an option without a strike" do
+    assert_raise ArgumentError, ~s(option "OPT" has no :strike), fn ->
+      Book.new([%{id: "OPT", kind: :option}])
+    end
+  end
+
   test "Book defaults multipliers and an invalid expiry fails the epoch" do
-    {:ok, engine} = Book.new([%{id: "EQ", kind: :equity}, %{id: "OPT", kind: :option}])
+    {:ok, engine} =
+      Book.new([%{id: "EQ", kind: :equity}, %{id: "OPT", kind: :option, strike: 50}])
 
     {:ok, engine, _} =
       Incremental.run_epoch(engine, %{

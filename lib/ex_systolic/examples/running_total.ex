@@ -43,7 +43,7 @@ defmodule ExSystolic.Examples.RunningTotal do
   def ports do
     [
       %{name: :opening, dir: :in, kind: :latest},
-      %{name: :amounts, dir: :in, kind: :events, required: false},
+      %{name: :amounts, dir: :in, kind: :events},
       %{name: :total, dir: :out, kind: :latest}
     ]
   end

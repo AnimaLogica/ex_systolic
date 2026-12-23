@@ -224,25 +224,25 @@ defmodule ExSystolic.EngineRepairsTest do
   end
 
   describe "scaling smoke" do
-    test "a 200-node chain ticks without quadratic blow-up" do
-      n = 200
-
-      links =
-        [Link.new({{-1, 0}, :east}, {{0, 0}, :west})] ++
-          for i <- 0..(n - 2) do
-            Link.new({{0, i}, :east}, {{0, i + 1}, :west})
-          end
-
-      array =
-        Array.new(rows: 1, cols: n)
-        |> Array.fill(ForwardPE)
-        |> Map.put(:links, links)
-        |> Array.input(:west, [{{0, 0}, [1]}])
-
-      {micros, result} = :timer.tc(fn -> Clock.step(array) end)
-      {_mod, state} = result.pes[{0, 0}]
-      assert state == 1
-      assert micros < 200_000
+    # Work is measured in reductions, not time, so the host does not matter.
+    test "the cost of a tick grows with the number of nodes, not its square" do
+      [small, large] = for n <- [250, 2_000], do: tick_reductions(n)
+      assert large < small * 16
     end
+  end
+
+  defp tick_reductions(n) do
+    array =
+      Array.new(rows: 1, cols: n)
+      |> Array.fill(ForwardPE)
+      |> Array.connect(:west_to_east)
+      |> Array.input(:west, [{{0, 0}, [1]}])
+
+    {:reductions, before} = Process.info(self(), :reductions)
+    result = Clock.step(array)
+    {:reductions, later} = Process.info(self(), :reductions)
+
+    assert result.pes[{0, 0}] == {ForwardPE, 1}
+    later - before
   end
 end

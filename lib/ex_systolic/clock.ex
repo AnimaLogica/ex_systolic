@@ -136,10 +136,7 @@ defmodule ExSystolic.Clock do
     {links_after_inject, remaining_streams} =
       LinkOps.inject_streams(links_advanced, input_streams)
 
-    input_ports =
-      links_after_inject
-      |> Enum.map(& &1.to)
-      |> Enum.uniq()
+    input_ports = Enum.map(links_after_inject, & &1.to)
 
     {inputs_map, drained_links} = LinkOps.drain_links(links_after_inject, input_ports)
 
@@ -148,14 +145,7 @@ defmodule ExSystolic.Clock do
 
     new_links = LinkOps.write_pe_outputs(drained_links, tick_outputs)
 
-    new_trace =
-      if trace_enabled do
-        events
-        |> Enum.sort_by(&{&1.tick, &1.coord})
-        |> Enum.reduce(trace, &Trace.record(&2, &1))
-      else
-        trace
-      end
+    new_trace = Enum.reduce(events, trace, &Trace.record(&2, &1))
 
     %{
       array

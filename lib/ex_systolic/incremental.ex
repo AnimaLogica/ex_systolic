@@ -42,9 +42,8 @@ defmodule ExSystolic.Incremental do
   - A node is evaluated when one of its inputs changed or received an
     event, and every required input is ready.
   - A required `:latest` input is ready once it has a value.  A required
-    `:events` input is ready only while events are pending.  Declare an
-    `:events` input with `required: false` if the node must also react to
-    its other inputs.
+    `:events` input is ready only while events are pending.  `:latest`
+    inputs are required by default and `:events` inputs are not.
   - A node that is not ready is reported as waiting.  It keeps its
     values and pending events for a later epoch.
   - An unchanged `:latest` output is suppressed and does not affect
@@ -162,7 +161,8 @@ defmodule ExSystolic.Incremental do
   - `:suppressed` -- unchanged `:latest` outputs, in evaluation order and
     then port declaration order
   - `:ignored` -- ignored updates, in batch order
-  - `:skipped` -- number of nodes not evaluated, including waiting nodes
+  - `:skipped` -- number of nodes that did not need evaluation.  Every
+    node is evaluated, waiting, or skipped.
   """
   @type report :: %{
           epoch: integer(),
@@ -494,7 +494,7 @@ defmodule ExSystolic.Incremental do
 
   defp normalize_port(id, %{name: name, dir: dir, kind: kind} = spec, acc)
        when dir in [:in, :out] and kind in [:latest, :events] do
-    required = Map.get(spec, :required, dir == :in)
+    required = Map.get(spec, :required, dir == :in and kind == :latest)
 
     if valid_port_name?(name) and is_boolean(required) do
       {:ok, [%{name: name, dir: dir, kind: kind, required: required} | acc]}
@@ -744,7 +744,7 @@ defmodule ExSystolic.Incremental do
       evaluated: Enum.reverse(acc.evaluated),
       waiting: Enum.reverse(acc.waiting),
       suppressed: Enum.reverse(acc.suppressed),
-      skipped: map_size(engine.nodes) - length(acc.evaluated)
+      skipped: map_size(engine.nodes) - length(acc.evaluated) - length(acc.waiting)
     }
   end
 

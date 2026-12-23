@@ -246,6 +246,27 @@ defmodule ExSystolic.ArrayTest do
       assert Enum.map(array.links, &{&1.from, &1.to}) == [{{:a, :out}, {:b, :in}}]
     end
 
+    test "a space with other ports must implement all_links/1" do
+      defmodule NoAllLinksSpace do
+        @behaviour ExSystolic.Space
+        @impl true
+        def normalize(coord), do: {:ok, coord}
+        @impl true
+        def neighbors(:a, _opts), do: %{out: :b}
+        def neighbors(:b, _opts), do: %{out: nil}
+        @impl true
+        def ports(_coord, _opts), do: [:in, :out]
+        @impl true
+        def coords(_opts), do: [:a, :b]
+        @impl true
+        def links(_opts, _direction), do: []
+      end
+
+      assert_raise ArgumentError, ~r/:out leads to; implement all_links\/1 in .*NoAllLinks/, fn ->
+        Array.new(space: {NoAllLinksSpace, []}) |> Array.materialize_links()
+      end
+    end
+
     test "materialize_links creates only internal links (no boundary)" do
       array =
         Array.new(rows: 2, cols: 3)

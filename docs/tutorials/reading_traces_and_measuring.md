@@ -1,93 +1,207 @@
 # Reading Traces and Measuring Your Graph
 
-## What
+Three tools show what an incremental engine did:
 
-An epoch report lists evaluated nodes, waiting nodes, suppressed
-outputs, ignored duplicates, and skipped count. Incremental traces
-record `{epoch, step}` events. Telemetry emits one event per epoch.
+| Tool | Answers |
+| --- | --- |
+| Report | Which nodes ran, waited, or were skipped in this epoch? |
+| Trace | Why did a node run, and what changed? |
+| Telemetry | How long do epochs take in a running system? |
 
-## Why
+Each code block continues from the one before it. The result is shown
+below the code.
 
-Correctness is not enough. You need to see whether a price update
-skipped the position node, and whether incremental evaluation is
-actually cheaper than full recalculation.
+## A graph to observe
 
-## How
+The first node rounds a value to tens. The second doubles the result:
 
 ```elixir
 alias ExSystolic.Incremental
+alias ExSystolic.Incremental.Trace
 alias ExSystolic.Space.Graph
 
-defmodule TutorialHoldPE do
+defmodule TutorialApplyPE do
   @behaviour ExSystolic.IncrementalPE
 
-  def init(_opts), do: nil
+  @impl true
+  def init(opts), do: Keyword.fetch!(opts, :fun)
 
+  @impl true
   def ports do
-    [
-      %{name: :in, dir: :in, kind: :latest, required: true},
-      %{name: :out, dir: :out, kind: :latest}
-    ]
+    [%{name: :in, dir: :in, kind: :latest}, %{name: :out, dir: :out, kind: :latest}]
   end
 
-  def update(_state, %{in: value}, _ctx), do: {:ok, value, %{out: value}}
+  @impl true
+  def update(fun, %{in: value}, _context), do: {:ok, fun, %{out: fun.(value)}}
 end
 
 graph =
   Graph.new()
-  |> Graph.add_node(:a)
-  |> Graph.add_node(:b)
-  |> Graph.add_input(:a, :in)
-  |> Graph.connect({:a, :out}, {:b, :in})
+  |> Graph.add_node(:round)
+  |> Graph.add_node(:double)
+  |> Graph.add_input(:round, :in)
+  |> Graph.connect({:round, :out}, {:double, :in})
 
-{:ok, engine} = Incremental.new(graph, %{a: TutorialHoldPE, b: TutorialHoldPE}, trace: {:bounded, 100})
+round_to_tens = &(round(&1 / 10) * 10)
+double = &(&1 * 2)
 
-{:ok, engine, report} =
-  Incremental.run_epoch(engine, %{
-    epoch: 1,
-    updates: [%{type: :latest, node: :a, port: :in, revision: 1, value: 7}]
-  })
+pes = %{
+  round: {TutorialApplyPE, fun: round_to_tens},
+  double: {TutorialApplyPE, fun: double}
+}
+
+{:ok, engine} = Incremental.new(graph, pes, trace: {:bounded, 100})
+
+update = fn number, value ->
+  %{
+    epoch: number,
+    updates: [%{type: :latest, node: :round, port: :in, revision: number, value: value}]
+  }
+end
+
+{:ok, engine, _report} = Incremental.run_epoch(engine, update.(1, 42))
+{:ok, engine, report} = Incremental.run_epoch(engine, update.(2, 43))
+
+Map.take(report, [:evaluated, :suppressed, :waiting, :skipped])
+```
+
+```text
+%{evaluated: [:round], suppressed: [round: :out], waiting: [], skipped: 1}
+```
+
+43 also rounds to 40, so `:double` was skipped. Every node is counted once,
+as evaluated, waiting, or skipped.
+
+## Reading a trace
+
+Choose the trace mode when you build the engine:
+
+- `:disabled` stores nothing. This is the default.
+- `{:bounded, n}` keeps the last `n` evaluations.
+- `:full` keeps every evaluation, so memory grows with each epoch.
+
+Each event is one evaluation of one node:
+
+```elixir
+for event <- engine.trace.events do
+  {event.epoch, event.node, event.provenance, event.changed, event.suppressed}
+end
+```
+
+```text
+[
+  {1, :round, [in: 1], [:out], []},
+  {1, :double, [in: 1], [:out], []},
+  {2, :round, [in: 2], [], [:out]}
+]
+```
+
+Read the last line as follows: in epoch 2, `:round` ran because version 2
+of `:in` arrived, and its output did not change.
+
+To find why a node ran, read `:provenance` and follow each port to the node
+that feeds it. An internal input has the output version of that node. Both
+nodes ran in epoch 1, and `:double` read version 1 of `:out`.
+
+`:duration_us` differs on every run. Use `Trace.logical_events/1` to
+compare two traces without it:
+
+```elixir
+replay = fn ->
+  {:ok, engine} = Incremental.new(graph, pes, trace: :full)
+  {:ok, engine, _report} = Incremental.run_epoch(engine, update.(1, 42))
+  {:ok, engine, _report} = Incremental.run_epoch(engine, update.(2, 43))
+  Trace.logical_events(engine.trace)
+end
+
+replay.() == Trace.logical_events(engine.trace)
+```
+
+```text
+true
+```
+
+## Telemetry
+
+Each committed epoch emits one event. Its duration is in native time
+units, which differ between systems, so convert it:
+
+```elixir
+defmodule TutorialEpochLog do
+  def handle(_event, measurements, metadata, pid) do
+    microseconds = System.convert_time_unit(measurements.duration, :native, :microsecond)
+    send(pid, {:epoch, metadata.epoch, measurements.evaluated, microseconds})
+  end
+end
+
+:telemetry.attach(
+  "tutorial-epochs",
+  [:ex_systolic, :incremental, :epoch],
+  &TutorialEpochLog.handle/4,
+  self()
+)
+
+{:ok, _engine, _report} = Incremental.run_epoch(engine, update.(3, 50))
+:telemetry.detach("tutorial-epochs")
+
+receive do
+  {:epoch, epoch, evaluated, microseconds} when microseconds >= 0 -> {epoch, evaluated}
+end
+```
+
+```text
+{3, 2}
+```
+
+## Measuring
+
+An incremental engine must earn its overhead. Compare it with a plain
+calculation that:
+
+- calls the same functions
+- produces the same results
+- starts from the same inputs
+
+Check that the results agree before you compare the times:
+
+```elixir
+full = fn value -> value |> round_to_tens.() |> double.() end
+
+{:ok, updated, _report} = Incremental.run_epoch(engine, update.(3, 50))
+{:ok, %{out: incremental}} = Incremental.node_outputs(updated, :double)
+
+{incremental, full.(50)}
+```
+
+```text
+{100, 100}
+```
+
+Then measure the median of many runs. A single run mostly shows noise:
+
+```elixir
+median_ns = fn fun ->
+  times =
+    for _ <- 1..1_001 do
+      {time, _result} = :timer.tc(fun, :nanosecond)
+      time
+    end
+
+  times |> Enum.sort() |> Enum.at(500)
+end
 
 %{
-  evaluated: report.evaluated,
-  skipped: report.skipped,
-  events: Enum.map(engine.trace.events, &{&1.epoch, &1.step, &1.node})
+  incremental_ns: median_ns.(fn -> Incremental.run_epoch(engine, update.(3, 50)) end),
+  full_ns: median_ns.(fn -> full.(50) end)
 }
 ```
 
-Trace modes:
+Here the plain calculation wins easily, because the functions do almost no
+work. Incremental evaluation helps when a change affects few nodes, or when
+the state it keeps is expensive to rebuild. It is slower when most nodes
+change or the graph is very small.
 
-- `:disabled` -- default, no events stored
-- `:full` -- every evaluation
-- `{:bounded, n}` -- last `n` events only
+The repository has complete benchmarks, with memory figures and results:
 
-Durations are observational and excluded from
-`ExSystolic.Incremental.Trace.logical_events/1`.
-
-Telemetry:
-
-```elixir
-:telemetry.attach(
-  "epochs",
-  [:ex_systolic, :incremental, :epoch],
-  fn _event, measurements, metadata, _config ->
-    IO.inspect({measurements, metadata})
-  end,
-  nil
-)
-```
-
-Benchmark against a plain full recalculation of the same pure
-functions. Record evaluations, skips, time, memory, and the host.
-See `bench/graph.exs` and `bench/portfolio.exs`.
-
-## Alternatives
-
-Wall-clock traces from a parallel workflow hide ordering. This engine
-canonicalizes logical order and treats time as observational.
-
-## Limits
-
-Incremental evaluation can be slower than full recalculation when
-almost every node is dirty, when the graph is tiny, or when report and
-trace overhead dominate. Measure; do not assume a speedup.
+- `bench/graph.exs` compares graph shapes and sizes.
+- `bench/portfolio.exs` compares price and trade updates in a finance book.

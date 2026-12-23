@@ -1,3 +1,15 @@
+chain_100: 100 of 100 nodes evaluated
+fanout_100: 100 of 100 nodes evaluated
+aggregate_100_all_leaves: 102 of 102 nodes evaluated
+aggregate_100_one_leaf: 7 of 102 nodes evaluated
+chain_1000: 1000 of 1000 nodes evaluated
+fanout_1000: 1000 of 1000 nodes evaluated
+aggregate_1000_all_leaves: 1001 of 1001 nodes evaluated
+aggregate_1000_one_leaf: 10 of 1001 nodes evaluated
+chain_10000: 10000 of 10000 nodes evaluated
+fanout_10000: 10000 of 10000 nodes evaluated
+aggregate_10000_all_leaves: 10005 of 10005 nodes evaluated
+aggregate_10000_one_leaf: 14 of 10005 nodes evaluated
 Operating System: macOS
 CPU Information: Apple M1 Max
 Number of Available Cores: 10
@@ -7,18 +19,27 @@ Erlang 28.3.1
 JIT enabled: true
 
 Benchmark suite executing with the following configuration:
-warmup: 1 s
-time: 2 s
-memory time: 500 ms
+warmup: 300 ms
+time: 1 s 500 ms
+memory time: 300 ms
 reduction time: 0 ns
 parallel: 1
 inputs: none specified
-Estimated total run time: 49 s
+Estimated total run time: 54 s 600 ms
 Excluding outliers: false
 
-Benchmarking aggregate_10000_incremental ...
-Benchmarking aggregate_1000_incremental ...
-Benchmarking aggregate_100_incremental ...
+Benchmarking aggregate_10000_all_leaves_full ...
+Benchmarking aggregate_10000_all_leaves_incremental ...
+Benchmarking aggregate_10000_one_leaf_full ...
+Benchmarking aggregate_10000_one_leaf_incremental ...
+Benchmarking aggregate_1000_all_leaves_full ...
+Benchmarking aggregate_1000_all_leaves_incremental ...
+Benchmarking aggregate_1000_one_leaf_full ...
+Benchmarking aggregate_1000_one_leaf_incremental ...
+Benchmarking aggregate_100_all_leaves_full ...
+Benchmarking aggregate_100_all_leaves_incremental ...
+Benchmarking aggregate_100_one_leaf_full ...
+Benchmarking aggregate_100_one_leaf_incremental ...
 Benchmarking chain_10000_full ...
 Benchmarking chain_10000_incremental ...
 Benchmarking chain_1000_clocked ...
@@ -27,60 +48,125 @@ Benchmarking chain_1000_incremental ...
 Benchmarking chain_100_clocked ...
 Benchmarking chain_100_full ...
 Benchmarking chain_100_incremental ...
+Benchmarking fanout_10000_full ...
 Benchmarking fanout_10000_incremental ...
+Benchmarking fanout_1000_full ...
 Benchmarking fanout_1000_incremental ...
+Benchmarking fanout_100_full ...
 Benchmarking fanout_100_incremental ...
 Calculating statistics...
 Formatting results...
 
-Name                                  ips        average  deviation         median         99th %
-chain_100_full                 2604417.99     0.00038 ms  �1999.60%     0.00033 ms     0.00050 ms
-chain_1000_full                 315091.37     0.00317 ms   �195.03%     0.00308 ms     0.00346 ms
-chain_10000_full                 29755.92      0.0336 ms   �128.36%      0.0308 ms      0.0723 ms
-chain_100_incremental             9963.41       0.100 ms   �124.46%      0.0925 ms        0.24 ms
-fanout_100_incremental            7250.10       0.138 ms    �23.72%       0.131 ms        0.29 ms
-aggregate_100_incremental         5712.73       0.175 ms   �173.40%       0.158 ms        0.34 ms
-chain_1000_incremental             845.78        1.18 ms    �15.13%        1.14 ms        1.80 ms
-fanout_1000_incremental            540.60        1.85 ms    �34.76%        1.75 ms        2.91 ms
-aggregate_1000_incremental         377.32        2.65 ms    �54.78%        2.42 ms        5.81 ms
-chain_100_clocked                   51.96       19.25 ms     �5.16%       19.13 ms       27.72 ms
-chain_10000_incremental             42.72       23.41 ms     �8.53%       22.80 ms       29.78 ms
-fanout_10000_incremental            25.93       38.56 ms    �10.79%       37.19 ms       51.71 ms
-aggregate_10000_incremental         16.99       58.87 ms    �32.22%       50.89 ms      100.66 ms
-chain_1000_clocked                   0.36     2798.96 ms     �0.00%     2798.96 ms     2798.96 ms
+Name                                             ips        average  deviation         median         99th %
+chain_100_full                              164.91 K        6.06 μs    ±35.64%        5.88 μs        8.04 μs
+fanout_100_full                             142.76 K        7.00 μs   ±481.77%        6.21 μs       13.83 μs
+aggregate_100_one_leaf_incremental          124.40 K        8.04 μs   ±105.51%        7.58 μs       14.04 μs
+aggregate_1000_one_leaf_incremental          90.33 K       11.07 μs    ±31.76%       10.75 μs       15.67 μs
+aggregate_100_all_leaves_full                74.32 K       13.45 μs   ±303.57%       12.96 μs       19.29 μs
+aggregate_100_one_leaf_full                  71.16 K       14.05 μs   ±206.23%       13.21 μs       22.58 μs
+aggregate_10000_one_leaf_incremental         58.36 K       17.13 μs   ±249.65%       15.96 μs       43.71 μs
+fanout_1000_full                             10.65 K       93.90 μs    ±34.71%       88.96 μs      194.09 μs
+chain_1000_full                               9.95 K      100.52 μs    ±37.75%       94.25 μs      244.31 μs
+chain_100_incremental                         8.13 K      122.98 μs   ±309.36%       96.29 μs      352.02 μs
+fanout_100_incremental                        6.43 K      155.42 μs    ±71.79%      135.83 μs      442.35 μs
+aggregate_100_all_leaves_incremental          5.51 K      181.47 μs    ±32.25%      171.29 μs      369.93 μs
+aggregate_1000_one_leaf_full                  5.10 K      196.23 μs    ±50.70%      188.42 μs      326.44 μs
+aggregate_1000_all_leaves_full                4.31 K      231.81 μs   ±170.61%      197.15 μs      784.72 μs
+chain_1000_incremental                        0.83 K     1200.68 μs    ±34.82%     1132.75 μs     2187.08 μs
+chain_10000_full                              0.65 K     1549.26 μs    ±10.33%     1509.88 μs     2344.86 μs
+fanout_10000_full                             0.63 K     1580.43 μs    ±23.88%     1479.94 μs     3028.88 μs
+fanout_1000_incremental                       0.58 K     1718.96 μs    ±12.29%     1653.85 μs     2448.82 μs
+aggregate_1000_all_leaves_incremental         0.35 K     2882.01 μs    ±22.39%     2643.63 μs     5427.22 μs
+aggregate_10000_all_leaves_full               0.32 K     3095.62 μs    ±11.43%     3021.71 μs     5031.06 μs
+aggregate_10000_one_leaf_full                 0.32 K     3165.85 μs    ±21.36%     3046.42 μs     5248.89 μs
+chain_100_clocked                           0.0879 K    11382.04 μs    ±10.24%    10820.08 μs    14308.47 μs
+chain_10000_incremental                     0.0425 K    23546.59 μs    ±11.54%    22806.48 μs    32094.83 μs
+fanout_10000_incremental                    0.0227 K    44101.34 μs    ±30.05%    39491.42 μs    94536.17 μs
+aggregate_10000_all_leaves_incremental      0.0200 K    49883.08 μs    ±14.01%    46901.88 μs    76894.67 μs
+chain_1000_clocked                         0.00061 K  1647470.17 μs     ±0.00%  1647470.17 μs  1647470.17 μs
 
-Comparison: 
-chain_100_full                 2604417.99
-chain_1000_full                 315091.37 - 8.27x slower +0.00279 ms
-chain_10000_full                 29755.92 - 87.53x slower +0.0332 ms
-chain_100_incremental             9963.41 - 261.40x slower +0.1000 ms
-fanout_100_incremental            7250.10 - 359.23x slower +0.138 ms
-aggregate_100_incremental         5712.73 - 455.90x slower +0.175 ms
-chain_1000_incremental             845.78 - 3079.30x slower +1.18 ms
-fanout_1000_incremental            540.60 - 4817.65x slower +1.85 ms
-aggregate_1000_incremental         377.32 - 6902.35x slower +2.65 ms
-chain_100_clocked                   51.96 - 50125.80x slower +19.25 ms
-chain_10000_incremental             42.72 - 60966.63x slower +23.41 ms
-fanout_10000_incremental            25.93 - 100434.37x slower +38.56 ms
-aggregate_10000_incremental         16.99 - 153313.12x slower +58.87 ms
-chain_1000_clocked                   0.36 - 7289654.93x slower +2798.96 ms
+Comparison:
+chain_100_full                              164.91 K
+fanout_100_full                             142.76 K - 1.16x slower +0.94 μs
+aggregate_100_one_leaf_incremental          124.40 K - 1.33x slower +1.97 μs
+aggregate_1000_one_leaf_incremental          90.33 K - 1.83x slower +5.01 μs
+aggregate_100_all_leaves_full                74.32 K - 2.22x slower +7.39 μs
+aggregate_100_one_leaf_full                  71.16 K - 2.32x slower +7.99 μs
+aggregate_10000_one_leaf_incremental         58.36 K - 2.83x slower +11.07 μs
+fanout_1000_full                             10.65 K - 15.49x slower +87.84 μs
+chain_1000_full                               9.95 K - 16.58x slower +94.45 μs
+chain_100_incremental                         8.13 K - 20.28x slower +116.92 μs
+fanout_100_incremental                        6.43 K - 25.63x slower +149.36 μs
+aggregate_100_all_leaves_incremental          5.51 K - 29.93x slower +175.40 μs
+aggregate_1000_one_leaf_full                  5.10 K - 32.36x slower +190.17 μs
+aggregate_1000_all_leaves_full                4.31 K - 38.23x slower +225.75 μs
+chain_1000_incremental                        0.83 K - 198.01x slower +1194.62 μs
+chain_10000_full                              0.65 K - 255.50x slower +1543.20 μs
+fanout_10000_full                             0.63 K - 260.64x slower +1574.36 μs
+fanout_1000_incremental                       0.58 K - 283.48x slower +1712.90 μs
+aggregate_1000_all_leaves_incremental         0.35 K - 475.29x slower +2875.95 μs
+aggregate_10000_all_leaves_full               0.32 K - 510.51x slower +3089.56 μs
+aggregate_10000_one_leaf_full                 0.32 K - 522.09x slower +3159.79 μs
+chain_100_clocked                           0.0879 K - 1877.06x slower +11375.97 μs
+chain_10000_incremental                     0.0425 K - 3883.17x slower +23540.53 μs
+fanout_10000_incremental                    0.0227 K - 7272.95x slower +44095.28 μs
+aggregate_10000_all_leaves_incremental      0.0200 K - 8226.44x slower +49877.02 μs
+chain_1000_clocked                         0.00061 K - 271691.73x slower +1647464.10 μs
 
 Memory usage statistics:
 
-Name                           Memory usage
-chain_100_full                   0.00005 MB
-chain_1000_full                  0.00005 MB - 1.00x memory usage +0 MB
-chain_10000_full                 0.00005 MB - 1.00x memory usage +0 MB
-chain_100_incremental               0.27 MB - 5097.43x memory usage +0.27 MB
-fanout_100_incremental              0.35 MB - 6467.57x memory usage +0.35 MB
-aggregate_100_incremental           0.38 MB - 7078.71x memory usage +0.38 MB
-chain_1000_incremental              2.95 MB - 55170.00x memory usage +2.95 MB
-fanout_1000_incremental             4.22 MB - 78986.43x memory usage +4.22 MB
-aggregate_1000_incremental          4.61 MB - 86384.00x memory usage +4.61 MB
-chain_100_clocked                  41.17 MB - 770842.14x memory usage +41.17 MB
-chain_10000_incremental            31.68 MB - 593177.00x memory usage +31.68 MB
-fanout_10000_incremental           50.07 MB - 937464.43x memory usage +50.07 MB
-aggregate_10000_incremental        54.64 MB - 1023121.43x memory usage +54.64 MB
-chain_1000_clocked              14683.25 MB - 274937622.29x memory usage +14683.25 MB
+Name                                           average  deviation         median         99th %
+chain_100_full                                27.55 KB     ±0.00%       27.55 KB       27.55 KB
+fanout_100_full                               27.55 KB     ±0.00%       27.55 KB       27.55 KB
+aggregate_100_one_leaf_incremental            19.95 KB     ±0.00%       19.95 KB       19.95 KB
+aggregate_1000_one_leaf_incremental           30.39 KB     ±0.00%       30.39 KB       30.39 KB
+aggregate_100_all_leaves_full                 26.55 KB     ±0.00%       26.55 KB       26.55 KB
+aggregate_100_one_leaf_full                   26.55 KB     ±0.00%       26.55 KB       26.55 KB
+aggregate_10000_one_leaf_incremental          45.42 KB     ±0.00%       45.42 KB       45.42 KB
+fanout_1000_full                             316.91 KB     ±0.00%      316.91 KB      316.91 KB
+chain_1000_full                              316.91 KB     ±0.00%      316.91 KB      316.91 KB
+chain_100_incremental                        270.26 KB     ±0.00%      270.26 KB      270.26 KB
+fanout_100_incremental                       345.04 KB     ±0.00%      345.04 KB      345.04 KB
+aggregate_100_all_leaves_incremental         365.25 KB     ±0.00%      365.25 KB      365.25 KB
+aggregate_1000_one_leaf_full                 373.33 KB     ±0.00%      373.33 KB      373.33 KB
+aggregate_1000_all_leaves_full               373.33 KB     ±0.00%      373.33 KB      373.33 KB
+chain_1000_incremental                      2924.04 KB     ±0.00%     2924.04 KB     2924.04 KB
+chain_10000_full                            4320.10 KB     ±0.00%     4320.10 KB     4320.10 KB
+fanout_10000_full                           4320.10 KB     ±0.00%     4320.10 KB     4320.10 KB
+fanout_1000_incremental                     4226.56 KB     ±0.00%     4226.56 KB     4226.56 KB
+aggregate_1000_all_leaves_incremental       4289.38 KB     ±0.00%     4289.38 KB     4289.38 KB
+aggregate_10000_all_leaves_full             4891.52 KB     ±0.00%     4891.52 KB     4891.52 KB
+aggregate_10000_one_leaf_full               4891.52 KB     ±0.00%     4891.52 KB     4891.52 KB
+chain_100_clocked                          20793.42 KB     ±0.04%    20788.19 KB    20803.39 KB
+chain_10000_incremental                    31510.54 KB     ±0.00%    31510.54 KB    31510.54 KB
+fanout_10000_incremental                   50331.56 KB     ±0.00%    50331.56 KB    50331.56 KB
+aggregate_10000_all_leaves_incremental     49372.66 KB     ±0.00%    49372.66 KB    49372.66 KB
+chain_1000_clocked                       2361385.76 KB     ±0.00%  2361385.76 KB  2361385.76 KB
 
-**All measurements for memory usage were the same**
+Comparison:
+chain_100_full                                27.55 KB
+fanout_100_full                               27.55 KB - 1.00x memory usage +0 KB
+aggregate_100_one_leaf_incremental            19.95 KB - 0.72x memory usage -7.60938 KB
+aggregate_1000_one_leaf_incremental           30.39 KB - 1.10x memory usage +2.84 KB
+aggregate_100_all_leaves_full                 26.55 KB - 0.96x memory usage -1 KB
+aggregate_100_one_leaf_full                   26.55 KB - 0.96x memory usage -1 KB
+aggregate_10000_one_leaf_incremental          45.42 KB - 1.65x memory usage +17.87 KB
+fanout_1000_full                             316.91 KB - 11.50x memory usage +289.36 KB
+chain_1000_full                              316.91 KB - 11.50x memory usage +289.36 KB
+chain_100_incremental                        270.26 KB - 9.81x memory usage +242.70 KB
+fanout_100_incremental                       345.04 KB - 12.52x memory usage +317.48 KB
+aggregate_100_all_leaves_incremental         365.25 KB - 13.26x memory usage +337.70 KB
+aggregate_1000_one_leaf_full                 373.33 KB - 13.55x memory usage +345.77 KB
+aggregate_1000_all_leaves_full               373.33 KB - 13.55x memory usage +345.77 KB
+chain_1000_incremental                      2924.04 KB - 106.12x memory usage +2896.48 KB
+chain_10000_full                            4320.10 KB - 156.78x memory usage +4292.55 KB
+fanout_10000_full                           4320.10 KB - 156.78x memory usage +4292.55 KB
+fanout_1000_incremental                     4226.56 KB - 153.39x memory usage +4199.01 KB
+aggregate_1000_all_leaves_incremental       4289.38 KB - 155.67x memory usage +4261.82 KB
+aggregate_10000_all_leaves_full             4891.52 KB - 177.52x memory usage +4863.97 KB
+aggregate_10000_one_leaf_full               4891.52 KB - 177.52x memory usage +4863.97 KB
+chain_100_clocked                          20793.42 KB - 754.62x memory usage +20765.87 KB
+chain_10000_incremental                    31510.54 KB - 1143.56x memory usage +31482.98 KB
+fanout_10000_incremental                   50331.56 KB - 1826.61x memory usage +50304.01 KB
+aggregate_10000_all_leaves_incremental     49372.66 KB - 1791.81x memory usage +49345.11 KB
+chain_1000_clocked                       2361385.76 KB - 85698.15x memory usage +2361358.20 KB

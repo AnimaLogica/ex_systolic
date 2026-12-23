@@ -4,6 +4,7 @@ defmodule ExSystolic.Examples.Finance.Position do
 
   Quantity is in contracts or shares.  Cost basis, proceeds and cost
   released are money amounts.  Selling more than is held is an error.
+  A quantity must be positive, and a price must not be negative.
   A trade on a settled contract is an error.  Settling an already
   settled contract is an error.
   """
@@ -31,9 +32,7 @@ defmodule ExSystolic.Examples.Finance.Position do
     qty = Money.d(qty)
     price = Money.d(price)
 
-    if Decimal.compare(qty, Money.zero()) != :gt do
-      {:error, :invalid_quantity}
-    else
+    with :ok <- check_amounts(qty, price) do
       cost = Money.mult(Money.mult(qty, price), pos.multiplier)
 
       {:ok,
@@ -49,29 +48,35 @@ defmodule ExSystolic.Examples.Finance.Position do
     qty = Money.d(qty)
     price = Money.d(price)
 
-    cond do
-      Decimal.compare(qty, Money.zero()) != :gt ->
-        {:error, :invalid_quantity}
+    with :ok <- check_amounts(qty, price),
+         :ok <- check_holding(pos, qty) do
+      released = average_cost(pos, qty)
+      proceeds = Money.mult(Money.mult(qty, price), pos.multiplier)
 
-      Decimal.compare(qty, pos.quantity) == :gt ->
-        {:error, :oversell}
-
-      true ->
-        released = average_cost(pos, qty)
-        proceeds = Money.mult(Money.mult(qty, price), pos.multiplier)
-
-        {:ok,
-         %{
-           pos
-           | quantity: Money.sub(pos.quantity, qty),
-             cost_basis: Money.sub(pos.cost_basis, released),
-             proceeds: Money.add(pos.proceeds, proceeds),
-             cost_released: Money.add(pos.cost_released, released)
-         }}
+      {:ok,
+       %{
+         pos
+         | quantity: Money.sub(pos.quantity, qty),
+           cost_basis: Money.sub(pos.cost_basis, released),
+           proceeds: Money.add(pos.proceeds, proceeds),
+           cost_released: Money.add(pos.cost_released, released)
+       }}
     end
   end
 
   def apply_trade(_pos, trade), do: {:error, {:invalid_trade, trade}}
+
+  defp check_amounts(qty, price) do
+    cond do
+      Decimal.compare(qty, Money.zero()) != :gt -> {:error, :invalid_quantity}
+      Decimal.compare(price, Money.zero()) == :lt -> {:error, :invalid_price}
+      true -> :ok
+    end
+  end
+
+  defp check_holding(pos, qty) do
+    if Decimal.compare(qty, pos.quantity) == :gt, do: {:error, :oversell}, else: :ok
+  end
 
   @spec apply_settlement(t(), map()) :: {:ok, t()} | {:error, term()}
   def apply_settlement(%__MODULE__{settled?: true}, _event), do: {:error, :already_settled}
