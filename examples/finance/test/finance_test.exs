@@ -102,11 +102,15 @@ defmodule ExSystolic.Examples.FinanceTest do
       assert_dec(outputs(engine, {:unrealized, "AAPL_C50"}).unrealized, 0)
 
       {:ok, engine, report} = run(engine, 3, [expiry("AAPL_C50", 1, 54)])
-      assert report.ignored != []
+
+      assert report.ignored == [
+               %{reason: :duplicate, node: {:lifecycle, "AAPL_C50"}, port: :expiry, seq: 1}
+             ]
+
       assert_dec(outputs(engine, {:realized, "AAPL_C50"}).realized, 2000)
 
       assert {:error, error} = run(engine, 4, [expiry("AAPL_C50", 2, 54)])
-      assert error.reason == :pe_error
+      assert {error.reason, error.details} == {:pe_error, :already_settled}
       assert_dec(outputs(engine, {:realized, "AAPL_C50"}).realized, 2000)
     end
   end
@@ -189,10 +193,14 @@ defmodule ExSystolic.Examples.FinanceTest do
       engine = start([@equity])
       {:ok, engine, _} = run(engine, 1, [trade("AAPL", 1, :buy, 10, 50)])
       assert {:error, error} = run(engine, 2, [trade("AAPL", 2, :sell, 11, 50)])
-      assert error.reason == :pe_error
+      assert {error.reason, error.details} == {:pe_error, :oversell}
 
       {:ok, engine, report} = run(engine, 2, [trade("AAPL", 1, :buy, 10, 50)])
-      assert report.ignored != []
+
+      assert report.ignored == [
+               %{reason: :duplicate, node: {:position, "AAPL"}, port: :trades, seq: 1}
+             ]
+
       assert_dec(state(engine, {:position, "AAPL"}).quantity, 10)
     end
 

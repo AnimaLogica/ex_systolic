@@ -2,13 +2,13 @@
 
 A BEAM-native systolic array simulator -- a **clocked spatial dataflow simulator** with explicit time (ticks), explicit data movement (links), and local processing elements (PEs).
 
-[![CI](https://github.com/thanos/ex_systolic/actions/workflows/ci.yml/badge.svg)](https://github.com/thanos/ex_systolic/actions/workflows/ci.yml)
+[![CI](https://github.com/AnimaLogica/ex_systolic/actions/workflows/ci.yml/badge.svg)](https://github.com/AnimaLogica/ex_systolic/actions/workflows/ci.yml)
 [![Module Version](https://img.shields.io/hexpm/v/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
 [![Hex Docs](https://img.shields.io/badge/hexdocs-passing-blue.svg)](https://hexdocs.pm/ex_systolic)
 [![Total Download](https://img.shields.io/hexpm/dt/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
-[![License](https://img.shields.io/hexpm/l/ex_systolic.svg)](https://github.com/thanos/ex_systolic/blob/main/LICENSE)
-[![Coverage Status](https://coveralls.io/repos/github/thanos/ex_systolic/badge.svg?branch=main)](https://coveralls.io/github/thanos/ex_systolic?branch=main)
-[![Last Updated](https://img.shields.io/github/last-commit/thanos/ex_systolic.svg)](https://github.com/thanos/ex_systolic/commits/main)
+[![License](https://img.shields.io/hexpm/l/ex_systolic.svg)](https://github.com/AnimaLogica/ex_systolic/blob/main/LICENSE)
+[![Coverage Status](https://coveralls.io/repos/github/AnimaLogica/ex_systolic/badge.svg?branch=main)](https://coveralls.io/github/AnimaLogica/ex_systolic?branch=main)
+[![Last Updated](https://img.shields.io/github/last-commit/AnimaLogica/ex_systolic.svg)](https://github.com/AnimaLogica/ex_systolic/commits/main)
 [![Elixir](https://img.shields.io/badge/elixir-~%3E%201.18-purple.svg)](https://elixir-lang.org)
 
 This is a systolic array: data pulses through local processors in a regular rhythm, like blood through a heart. v0.3.0 also supports deterministic incremental evaluation of directed acyclic graphs. It is not a spreadsheet engine, a reactive workflow system, or a general DAG orchestrator.

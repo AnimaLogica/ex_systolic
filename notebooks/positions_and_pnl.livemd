@@ -201,7 +201,7 @@ Only the nodes that depend on the AAPL price run. No trade is repeated.
 The trace shows why each node ran and which outputs changed. Realized P&L did not change, so the portfolio suppressed it:
 
 ```elixir
-for event <- engine.trace.events, event.epoch == 2 do
+for event <- Incremental.Trace.events(engine.trace), event.epoch == 2 do
   %{
     node: event.node,
     caused_by: Enum.map(event.provenance, &elem(&1, 0)),

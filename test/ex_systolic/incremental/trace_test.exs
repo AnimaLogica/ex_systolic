@@ -30,7 +30,11 @@ defmodule ExSystolic.Incremental.TraceTest do
     {next, report}
   end
 
-  defp events_of(engine, node), do: Enum.filter(engine.trace.events, &(&1.node == node))
+  defp events_of(engine, node), do: Enum.filter(Trace.events(engine.trace), &(&1.node == node))
+
+  test "unknown trace modes raise" do
+    assert_raise ArgumentError, "unknown trace mode :sampled", fn -> Trace.new(:sampled) end
+  end
 
   describe "output order" do
     for count <- [5, 40] do
@@ -52,7 +56,7 @@ defmodule ExSystolic.Incremental.TraceTest do
         {engine, _} = run!(engine, 1, [latest(:a, :outputs, 1, outputs)])
         {engine, report} = run!(engine, 2, [latest(:a, :outputs, 2, outputs)])
 
-        [first, second] = engine.trace.events
+        [first, second] = Trace.events(engine.trace)
         assert first.changed == declared
         assert first.suppressed == []
         assert second.changed == []
@@ -86,7 +90,7 @@ defmodule ExSystolic.Incremental.TraceTest do
         run!(join(), 1, [latest(:join, :x, 1, 1), latest(:join, :y, 1, 1), event(:join, :e, 1, 1)])
 
       {engine, _} = run!(engine, 2, [latest(:join, :x, 7, 5)])
-      [first, second] = engine.trace.events
+      [first, second] = Trace.events(engine.trace)
 
       assert first.provenance == [y: 1, x: 1, e: 1]
       assert second.provenance == [x: 7]
@@ -100,14 +104,14 @@ defmodule ExSystolic.Incremental.TraceTest do
       assert report.waiting == [:join]
       {engine, _} = run!(engine, 3, [latest(:join, :y, 4, 1)])
 
-      assert [%Trace.Event{epoch: 3, provenance: [y: 4, x: 1, e: 1]}] = engine.trace.events
+      assert [%Trace.Event{epoch: 3, provenance: [y: 4, x: 1, e: 1]}] = Trace.events(engine.trace)
     end
 
     test "ignored updates are not causes" do
       {engine, _} = run!(join(), 1, [latest(:join, :x, 1, 1), latest(:join, :y, 1, 1)])
 
       {engine, _} = run!(engine, 2, [latest(:join, :x, 1, 9), latest(:join, :y, 2, 2)])
-      assert List.last(engine.trace.events).provenance == [y: 2]
+      assert List.last(Trace.events(engine.trace)).provenance == [y: 2]
     end
 
     test "internal edges carry the version of the source port" do

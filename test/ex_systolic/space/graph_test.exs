@@ -137,7 +137,36 @@ defmodule ExSystolic.Space.GraphTest do
     end
   end
 
+  describe "Space callbacks" do
+    test "any node ID is a valid coordinate" do
+      assert Graph.normalize({:price, "EQ1"}) == {:ok, {:price, "EQ1"}}
+    end
+
+    test "ports lists the connected ports of a node" do
+      assert Enum.sort(Graph.ports(:src, diamond())) == [:in, :left, :right]
+    end
+
+    test "links accepts only the direction :all" do
+      graph = diamond()
+      assert Graph.links(graph, :all) == Graph.all_links(graph)
+      assert Graph.links(graph, :west_to_east) == []
+    end
+  end
+
   describe "validation" do
+    test "validate! returns a valid graph" do
+      graph = diamond()
+      assert Graph.validate!(graph) == graph
+      assert Graph.validate_pes(graph, Map.new(graph.nodes, &{&1, PassPE})) == :ok
+    end
+
+    test "an invalid latency in a hand-built edge is reported" do
+      edge = %{from: {:a, :out}, to: {:b, :in}, latency: 0}
+
+      assert Graph.validate(%Graph{nodes: [:a, :b], edges: [edge]}) ==
+               {:error, [invalid_latency: 0]}
+    end
+
     test "detects cycles" do
       graph =
         Graph.new()
@@ -146,8 +175,10 @@ defmodule ExSystolic.Space.GraphTest do
         |> Graph.connect({:a, :out}, {:b, :in})
         |> Graph.connect({:b, :out}, {:a, :in})
 
-      assert {:error, errors} = Graph.validate(graph)
-      assert Enum.any?(errors, &match?({:cycle, _}, &1))
+      assert Graph.validate(graph) == {:error, [cycle: [:a, :b]]}
+      message = "invalid graph: [cycle: [:a, :b]]"
+      assert_raise ArgumentError, message, fn -> Graph.validate!(graph) end
+      assert_raise ArgumentError, ~r/cycle/, fn -> Graph.topological_order(graph) end
     end
 
     test "a cycle error lists only nodes on the cycle, in insertion order" do

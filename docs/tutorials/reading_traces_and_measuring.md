@@ -83,7 +83,7 @@ Choose the trace mode when you build the engine:
 Each event is one evaluation of one node:
 
 ```elixir
-for event <- engine.trace.events do
+for event <- Trace.events(engine.trace) do
   {event.epoch, event.node, event.provenance, event.changed, event.suppressed}
 end
 ```

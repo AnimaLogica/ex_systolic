@@ -9,6 +9,21 @@ defmodule ExSystolic.Examples.Finance.Lifecycle do
 
   alias ExSystolic.Examples.Finance.Money
 
+  @doc """
+  Returns the settlement for an expiry.
+
+  `event` needs a `:settlement_price`, the price of the underlying at
+  expiry.  Its `:id`, if any, is copied to the settlement.  Any other event
+  returns `{:error, {:invalid_expiry, event}}`.
+
+  ## Examples
+
+      iex> alias ExSystolic.Examples.Finance.Lifecycle
+      iex> {:ok, settlement} = Lifecycle.settle(%{id: 1, settlement_price: 54}, 50)
+      iex> settlement.payout_per_share
+      Decimal.new("4")
+
+  """
   @spec settle(map(), term()) :: {:ok, map()} | {:error, term()}
   def settle(%{settlement_price: price} = event, strike) do
     price = Money.d(price)

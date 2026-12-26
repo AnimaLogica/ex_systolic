@@ -318,7 +318,7 @@ defmodule ExSystolic.ArrayTest do
           r < 0 or c < 0
         end)
 
-      assert boundary != []
+      assert Enum.map(boundary, & &1.to) == [{{0, 0}, :west}, {{1, 0}, :west}]
     end
 
     test "connect :north_to_south with custom space" do
@@ -327,7 +327,12 @@ defmodule ExSystolic.ArrayTest do
         |> Array.fill(MAC)
         |> Array.connect(:north_to_south)
 
-      assert array.links != []
+      assert Enum.map(array.links, & &1.to) == [
+               {{0, 0}, :north},
+               {{0, 1}, :north},
+               {{1, 0}, :north},
+               {{1, 1}, :north}
+             ]
     end
 
     test "materialize_links with custom space" do

@@ -10,6 +10,14 @@ defmodule ExSystolic.Examples.Finance.Book do
   alias ExSystolic.Incremental
   alias ExSystolic.Space.Graph
 
+  @typedoc """
+  An instrument.
+
+  - `:id` -- unique name, used in node IDs
+  - `:kind` -- `:equity` or `:option`
+  - `:multiplier` -- default 1 for an equity and 100 for an option
+  - `:strike` -- required for an option
+  """
   @type instrument :: %{
           required(:id) => String.t(),
           required(:kind) => :equity | :option,
@@ -17,6 +25,26 @@ defmodule ExSystolic.Examples.Finance.Book do
           optional(:strike) => term()
         }
 
+  @doc """
+  Builds an engine for a list of instruments.
+
+  `opts` go to `ExSystolic.Incremental.new/3`.
+
+  ## Examples
+
+      iex> alias ExSystolic.Examples.Finance.Book
+      iex> alias ExSystolic.Incremental
+      iex> {:ok, engine} = Book.new([%{id: "AAPL", kind: :equity}])
+      iex> updates = [
+      ...>   Book.event({:position, "AAPL"}, :trades, 1, %{side: :buy, quantity: 100, price: 50}),
+      ...>   Book.latest({:valuation, "AAPL"}, :price, 1, 53)
+      ...> ]
+      iex> {:ok, engine, _report} = Incremental.run_epoch(engine, %{epoch: 1, updates: updates})
+      iex> {:ok, %{total: total}} = Incremental.node_outputs(engine, :portfolio)
+      iex> total
+      Decimal.new("300")
+
+  """
   @spec new([instrument()], keyword()) :: {:ok, Incremental.t()} | {:error, term()}
   def new(instruments, opts \\ []) do
     {graph, pes} = build(instruments)
@@ -25,6 +53,13 @@ defmodule ExSystolic.Examples.Finance.Book do
 
   @doc """
   Returns the graph and its PEs.
+
+  | Node | External input |
+  | --- | --- |
+  | `{:position, id}` | `:trades` events |
+  | `{:valuation, id}` | `:price` latest value |
+  | `{:lifecycle, id}`, options only | `:expiry` events |
+  | `{:realized, id}`, `{:unrealized, id}`, `:portfolio` | none |
 
   Raises `ArgumentError` if an option has no strike.
   """
@@ -100,11 +135,13 @@ defmodule ExSystolic.Examples.Finance.Book do
     raise ArgumentError, "option #{inspect(id)} has no :strike"
   end
 
+  @doc "Builds a `:latest` update for `ExSystolic.Incremental.run_epoch/2`."
   @spec latest(term(), term(), pos_integer(), term()) :: map()
   def latest(node, port, revision, value) do
     %{type: :latest, node: node, port: port, revision: revision, value: value}
   end
 
+  @doc "Builds an `:event` update for `ExSystolic.Incremental.run_epoch/2`."
   @spec event(term(), term(), pos_integer(), term()) :: map()
   def event(node, port, seq, value) do
     %{type: :event, node: node, port: port, seq: seq, value: value}

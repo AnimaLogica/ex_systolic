@@ -1,13 +1,27 @@
 defmodule ExSystolic.Examples.Finance.Valuation do
   @moduledoc """
-  Marks a holding to market: quantity × price × multiplier.
+  Values a holding at the current price.
   """
 
   alias ExSystolic.Examples.Finance.Money
 
-  @spec market_value(map() | nil, term()) :: Decimal.t() | :unpriced
-  def market_value(nil, _price), do: Money.zero()
+  @doc """
+  Returns quantity x price x multiplier.
 
+  `holding` needs `:quantity` and `:multiplier`.  An empty holding is worth
+  0 at any price.  An open one without a price is `:unpriced`.
+
+  ## Examples
+
+      iex> alias ExSystolic.Examples.Finance.Valuation
+      iex> holding = %{quantity: Decimal.new(10), multiplier: Decimal.new(100)}
+      iex> Valuation.market_value(holding, Decimal.new(3))
+      Decimal.new("3000")
+      iex> Valuation.market_value(holding, nil)
+      :unpriced
+
+  """
+  @spec market_value(map(), term()) :: Decimal.t() | :unpriced
   def market_value(%{quantity: quantity, multiplier: multiplier}, price) do
     quantity = Money.d(quantity)
 

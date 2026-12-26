@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ExSystolic.Incremental.Error` -- structured errors, with a table of every reason
 - `ExSystolic.Examples.RunningTotal` -- example incremental PE
 - `ExSystolic.Incremental` -- deterministic interpreted epochs with `:latest` and `:events` ports, input versions, replay-based correction, and epoch reports
-- Incremental tracing modes: `:disabled`, `:full`, and `{:bounded, n}`
+- Incremental tracing modes: `:disabled`, `:full`, and `{:bounded, n}`. Read a trace with `Incremental.Trace.events/1`.
 - Telemetry event `[:ex_systolic, :incremental, :epoch]` with evaluated count, skipped count, and duration
 - `Array.put_pe/4` -- assign a PE and options to one node
 - Optional `Space.all_links/1` callback used by `Array.materialize_links/1`
@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dispatch: :pool` could fail when Poolex stopped a worker that was already running another tile.
 - The README quick start and shortest-path examples gave wrong results.
 
-## [0.2.0] - 2025-05-03
+## [0.2.0] - 2026-05-03
 
 ### Added
 
@@ -134,7 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - No sparse data support; every PE executes every tick
 - No semi-ring abstraction; MAC hard-codes arithmetic operations
 
-## [0.1.0] - 2025-05-01
+## [0.1.0] - 2026-05-01
 
 ### Added
 

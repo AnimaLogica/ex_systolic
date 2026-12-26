@@ -39,6 +39,46 @@ defmodule ExSystolic.Incremental.ConstructionTest do
     assert details == [{:a, :z}, {:a, :b}]
   end
 
+  test "a node without a PE is rejected" do
+    assert {:error, %Error{reason: :missing_pe, details: [missing_pe: :a]}} =
+             Incremental.new(graph(), %{})
+  end
+
+  test "a cyclic graph is rejected" do
+    graph =
+      Graph.new()
+      |> Graph.add_node(:a)
+      |> Graph.add_node(:b)
+      |> Graph.connect({:a, :out}, {:b, :in})
+      |> Graph.connect({:b, :out}, {:a, :in})
+
+    assert {:error, %Error{reason: :invalid_graph, details: [cycle: [:a, :b]]}} =
+             Incremental.new(graph, %{a: PortsPE, b: PortsPE})
+  end
+
+  describe "edges" do
+    defp connected(from_port, source_kind) do
+      graph = graph() |> Graph.add_node(:b) |> Graph.connect({:a, from_port}, {:b, :in})
+
+      Incremental.new(graph, %{
+        a: {PortsPE, ports: [input(:in), %{name: :out, dir: :out, kind: source_kind}]},
+        b: {PortsPE, ports: [input(:in)]}
+      })
+    end
+
+    test "an undeclared source port is rejected" do
+      assert {:error, %Error{reason: :invalid_port, node: :a, details: :missing}} =
+               connected(:missing, :latest)
+    end
+
+    test "both ports must be of the same kind" do
+      assert {:error, %Error{reason: :port_kind_mismatch, details: details}} =
+               connected(:out, :events)
+
+      assert details == {{:a, :out}, {:b, :in}, :events, :latest}
+    end
+  end
+
   test "a PE for a node outside the graph is rejected" do
     pes = %{a: {PortsPE, ports: [input(:in)]}, ghost: PortsPE}
 

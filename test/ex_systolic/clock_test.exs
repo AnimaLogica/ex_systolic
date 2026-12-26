@@ -155,7 +155,7 @@ defmodule ExSystolic.ClockTest do
 
       result = Clock.step(pre_filled)
       remaining = result.input_streams[{{0, 0}, :west}]
-      assert remaining != []
+      assert remaining == [100, 101]
     end
 
     test "inject skips when input stream is empty list" do

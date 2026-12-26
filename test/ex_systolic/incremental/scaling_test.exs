@@ -4,6 +4,7 @@ defmodule ExSystolic.Incremental.ScalingTest do
   use ExUnit.Case, async: true
 
   alias ExSystolic.Incremental
+  alias ExSystolic.Incremental.Trace
   alias ExSystolic.Space.Graph
 
   defmodule PassPE do
@@ -79,6 +80,27 @@ defmodule ExSystolic.Incremental.ScalingTest do
       end
 
     assert large < small * 16
+  end
+
+  for mode <- [:full, {:bounded, 100_000}] do
+    test "recording in a #{inspect(mode)} trace does not copy earlier events" do
+      [small, large] =
+        for count <- [500, 4_000] do
+          event = struct(Trace.Event)
+
+          {work, trace} =
+            reductions(fn ->
+              Enum.reduce(1..count, Trace.new(unquote(mode)), fn _, trace ->
+                Trace.record(trace, event)
+              end)
+            end)
+
+          assert length(Trace.events(trace)) == count
+          work
+        end
+
+      assert large < small * 16
+    end
   end
 
   test "building an engine grows roughly with the number of nodes" do

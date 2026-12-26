@@ -183,6 +183,16 @@ defmodule ExSystolic.Incremental.FailureTest do
     end
   end
 
+  test "reading a node that does not exist is an error" do
+    engine = engine()
+
+    assert {:error, %Error{reason: :unknown_node, details: :missing}} =
+             Incremental.node_state(engine, :missing)
+
+    assert {:error, %Error{reason: :unknown_node, details: :missing}} =
+             Incremental.node_outputs(engine, :missing)
+  end
+
   describe "invalid batches" do
     test "a missing :updates key is rejected" do
       assert {:error, %Error{reason: :invalid_batch, details: :missing_updates}} =
@@ -206,6 +216,32 @@ defmodule ExSystolic.Incremental.FailureTest do
         assert {:error, %Error{reason: :invalid_input, node: :a, details: {:missing, :value}}} =
                  Incremental.run_epoch(engine(), %{epoch: 2, updates: [update]})
       end
+    end
+
+    test "the epoch must be an integer" do
+      assert {:error, %Error{reason: :invalid_epoch, details: "2"}} =
+               Incremental.run_epoch(engine(), %{epoch: "2", updates: []})
+    end
+
+    for {name, change, expected} <- [
+          {"an unknown node", %{node: :nope}, {:unknown_node, nil, :nope}},
+          {"an output port", %{port: :out}, {:invalid_port, :a, :out}},
+          {"revision 0", %{revision: 0}, {:invalid_input, :a, {:revision, 0}}}
+        ] do
+      test "an update with #{name} is rejected" do
+        update = %{type: :latest, node: :a, port: :in, revision: 2, value: 1}
+        update = Map.merge(update, unquote(Macro.escape(change)))
+
+        assert {:error, %Error{} = error} =
+                 Incremental.run_epoch(engine(), %{epoch: 2, updates: [update]})
+
+        assert {error.reason, error.node, error.details} == unquote(Macro.escape(expected))
+      end
+    end
+
+    test "an update of an unknown type is rejected" do
+      assert {:error, %Error{reason: :invalid_input, details: %{type: :other}}} =
+               Incremental.run_epoch(engine(), %{epoch: 2, updates: [%{type: :other}]})
     end
 
     test "nil is a valid value" do

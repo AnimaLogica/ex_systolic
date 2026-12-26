@@ -173,7 +173,7 @@ defmodule ExSystolic.Backend.PartitionedTest do
 
       result = Partitioned.run(array, ticks: 1)
       remaining = result.input_streams[{{0, 0}, :west}]
-      assert remaining != []
+      assert remaining == Enum.to_list(2..20)
     end
 
     test "step with trace enabled records events" do
@@ -187,7 +187,8 @@ defmodule ExSystolic.Backend.PartitionedTest do
         |> Array.trace(true)
 
       result = Partitioned.step(array)
-      assert result.trace.events != []
+      assert [event] = result.trace.events
+      assert {event.tick, event.coord, event.state_after} == {0, {0, 0}, 12}
     end
 
     test "step with trace disabled has no events" do
@@ -241,7 +242,7 @@ defmodule ExSystolic.Backend.PartitionedTest do
 
       result = Partitioned.step(pre_filled)
       remaining = result.input_streams[{{0, 0}, :west}]
-      assert remaining != []
+      assert remaining == [100, 101]
     end
   end
 

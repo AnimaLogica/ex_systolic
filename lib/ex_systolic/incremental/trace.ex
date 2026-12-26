@@ -3,8 +3,11 @@ defmodule ExSystolic.Incremental.Trace do
   A record of node evaluations in an incremental engine.
 
   Select a mode with the `:trace` option of
-  `ExSystolic.Incremental.new/3`, then read `engine.trace.events`.
-  Events are in evaluation order: by epoch, then by step.
+  `ExSystolic.Incremental.new/3`, then read the evaluations with
+  `events/1`.  They are in evaluation order: by epoch, then by step.
+
+  `ExSystolic.Trace`, which records clocked runs, is different: its
+  `events` field holds the newest event first.
 
   ## Examples
 
@@ -13,7 +16,7 @@ defmodule ExSystolic.Incremental.Trace do
       iex> {:ok, engine} = Incremental.new(graph, %{account: RunningTotal}, trace: :full)
       iex> update = %{type: :latest, node: :account, port: :opening, revision: 3, value: 100}
       iex> {:ok, engine, _report} = Incremental.run_epoch(engine, %{epoch: 1, updates: [update]})
-      iex> [event] = engine.trace.events
+      iex> [event] = ExSystolic.Incremental.Trace.events(engine.trace)
       iex> {event.node, event.provenance, event.changed, event.output_versions}
       {:account, [opening: 3], [:total], %{total: 1}}
 
@@ -93,14 +96,16 @@ defmodule ExSystolic.Incremental.Trace do
 
   @typedoc """
   - `:mode` -- the recording mode
-  - `:events` -- recorded evaluations, oldest first
+  - `:queue`, `:size` -- internal storage.  Use `events/1` to read it.
   """
   @type t :: %__MODULE__{
           mode: mode(),
-          events: [Event.t()]
+          queue: :queue.queue(Event.t()),
+          size: non_neg_integer()
         }
 
-  defstruct mode: :disabled, events: []
+  @enforce_keys [:queue]
+  defstruct [:queue, mode: :disabled, size: 0]
 
   @doc """
   Returns an empty trace.
@@ -109,14 +114,14 @@ defmodule ExSystolic.Incremental.Trace do
 
   ## Examples
 
-      iex> ExSystolic.Incremental.Trace.new({:bounded, 10})
-      %ExSystolic.Incremental.Trace{mode: {:bounded, 10}, events: []}
+      iex> ExSystolic.Incremental.Trace.new({:bounded, 10}).mode
+      {:bounded, 10}
       iex> ExSystolic.Incremental.Trace.new({:bounded, 0})
       ** (ArgumentError) unknown trace mode {:bounded, 0}
 
   """
   @spec new(mode()) :: t()
-  def new(mode \\ :disabled), do: %__MODULE__{mode: normalize_mode(mode), events: []}
+  def new(mode \\ :disabled), do: %__MODULE__{mode: normalize_mode(mode), queue: :queue.new()}
 
   @doc """
   Adds an event, following the trace mode.
@@ -139,24 +144,35 @@ defmodule ExSystolic.Incremental.Trace do
       ...>   state_after: 0
       ...> }
       iex> trace = Trace.new({:bounded, 1}) |> Trace.record(event) |> Trace.record(%{event | epoch: 2})
-      iex> Enum.map(trace.events, & &1.epoch)
+      iex> trace |> Trace.events() |> Enum.map(& &1.epoch)
       [2]
-      iex> Trace.record(Trace.new(:disabled), event).events
+      iex> Trace.new(:disabled) |> Trace.record(event) |> Trace.events()
       []
 
   """
   @spec record(t(), Event.t()) :: t()
   def record(%__MODULE__{mode: :disabled} = trace, _event), do: trace
 
-  def record(%__MODULE__{mode: :full, events: events} = trace, event) do
-    %{trace | events: events ++ [event]}
+  def record(%__MODULE__{mode: {:bounded, n}, size: n} = trace, event) do
+    %{trace | queue: :queue.in(event, :queue.drop(trace.queue))}
   end
 
-  def record(%__MODULE__{mode: {:bounded, n}, events: events} = trace, event) do
-    next = events ++ [event]
-    trimmed = if length(next) > n, do: Enum.take(next, -n), else: next
-    %{trace | events: trimmed}
+  def record(%__MODULE__{} = trace, event) do
+    %{trace | queue: :queue.in(event, trace.queue), size: trace.size + 1}
   end
+
+  @doc """
+  Returns the recorded evaluations, oldest first.
+
+  ## Examples
+
+      iex> alias ExSystolic.Incremental.Trace
+      iex> Trace.events(Trace.new(:full))
+      []
+
+  """
+  @spec events(t()) :: [Event.t()]
+  def events(%__MODULE__{queue: queue}), do: :queue.to_list(queue)
 
   @doc """
   Returns the events as maps without `:duration_us`.
@@ -171,8 +187,10 @@ defmodule ExSystolic.Incremental.Trace do
 
   """
   @spec logical_events(t()) :: [map()]
-  def logical_events(%__MODULE__{events: events}) do
-    Enum.map(events, fn event ->
+  def logical_events(%__MODULE__{} = trace) do
+    trace
+    |> events()
+    |> Enum.map(fn event ->
       event
       |> Map.from_struct()
       |> Map.delete(:duration_us)
