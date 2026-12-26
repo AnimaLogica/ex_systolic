@@ -330,17 +330,35 @@ defmodule ExSystolic.Array do
   end
 
   @doc """
-  Enables trace recording on the array.
+  Turns trace recording on or off.
+
+  - `true` -- record every PE at every tick.  The trace grows for as long as
+    the array runs.
+  - `{:bounded, n}` -- keep only the newest `n` events.  Each PE records one
+    event in a tick, so use `n = PEs * ticks` to keep whole ticks.
+  - `false` -- stop recording.  Events already recorded are kept.
 
   ## Examples
 
       iex> array = ExSystolic.Array.new(rows: 1, cols: 1) |> ExSystolic.Array.trace(true)
       iex> array.trace_enabled
       true
+      iex> ExSystolic.Array.trace(array, {:bounded, 100}).trace.limit
+      100
 
   """
-  @spec trace(t(), boolean()) :: t()
-  def trace(array, enabled), do: %{array | trace_enabled: enabled}
+  @spec trace(t(), boolean() | {:bounded, pos_integer()}) :: t()
+  def trace(array, false), do: %{array | trace_enabled: false}
+  def trace(array, true), do: enable_trace(array, :infinity)
+  def trace(array, {:bounded, limit}) when is_integer(limit), do: enable_trace(array, limit)
+
+  def trace(_array, other) do
+    raise ArgumentError, "unknown trace mode #{inspect(other)}"
+  end
+
+  defp enable_trace(array, limit) do
+    %{array | trace_enabled: true, trace: Trace.limit(array.trace, limit)}
+  end
 
   @doc """
   Extracts the result matrix from the array's PE states.

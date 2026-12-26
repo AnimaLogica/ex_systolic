@@ -145,7 +145,7 @@ defmodule ExSystolic.Clock do
 
     new_links = LinkOps.write_pe_outputs(drained_links, tick_outputs)
 
-    new_trace = Enum.reduce(events, trace, &Trace.record(&2, &1))
+    new_trace = Trace.record_all(trace, events)
 
     %{
       array

@@ -132,6 +132,42 @@ defmodule ExSystolic.Backend.ConformanceTest do
     end
   end
 
+  describe "bounded traces" do
+    @backends [
+      :interpreted,
+      {:partitioned, tile_rows: 2, tile_cols: 2},
+      {:partitioned, tile_rows: 2, tile_cols: 2, dispatch: :pool}
+    ]
+
+    test "every backend keeps the newest events of the full trace" do
+      {array, ticks, _expected} = Fixtures.gemm_3x3()
+      full = array |> Array.trace(true) |> run_via_clock(ticks, :interpreted)
+      assert length(full.trace.events) == 9 * ticks
+
+      # Less than one tick, one tick, part of a second tick, and everything.
+      for limit <- [1, 9, 13, 1_000], backend <- @backends do
+        bounded = array |> Array.trace({:bounded, limit}) |> run_via_clock(ticks, backend)
+        assert bounded.trace.events == Enum.take(full.trace.events, limit)
+        assert Array.result_map(bounded) == Array.result_map(full)
+      end
+    end
+
+    test "the trace does not grow with the number of ticks" do
+      {array, _ticks, _expected} = Fixtures.gemm_3x3()
+
+      for backend <- @backends do
+        [short, long] =
+          for ticks <- [20, 200] do
+            result = array |> Array.trace({:bounded, 18}) |> run_via_clock(ticks, backend)
+            assert length(result.trace.events) == 18
+            :erts_debug.flat_size(result.trace)
+          end
+
+        assert long == short
+      end
+    end
+  end
+
   describe "result parity across backends" do
     test "2x2 GEMM: interpreted == partitioned" do
       assert_result_parity([:interpreted, :partitioned], &Fixtures.gemm_2x2/0)

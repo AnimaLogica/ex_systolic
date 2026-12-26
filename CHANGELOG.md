@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ExSystolic.Examples.RunningTotal` -- example incremental PE
 - `ExSystolic.Incremental` -- deterministic interpreted epochs with `:latest` and `:events` ports, input versions, replay-based correction, and epoch reports
 - Incremental tracing modes: `:disabled`, `:full`, and `{:bounded, n}`. Read a trace with `Incremental.Trace.events/1`.
+- `Array.trace(array, {:bounded, n})` keeps only the newest `n` events of a clocked trace, so memory stays bounded in long runs. `Trace.limit/2` and `Trace.record_all/2` support it; a custom backend should record each tick with `record_all/2`.
 - Telemetry event `[:ex_systolic, :incremental, :epoch]` with evaluated count, skipped count, and duration
 - `Array.put_pe/4` -- assign a PE and options to one node
 - Optional `Space.all_links/1` callback used by `Array.materialize_links/1`

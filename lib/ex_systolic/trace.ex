@@ -6,7 +6,8 @@ defmodule ExSystolic.Trace do
   outputs, and state transitions.  The trace is:
 
   - **optional** -- disabled by default to avoid overhead
-  - **complete** -- when enabled, every PE at every tick is recorded
+  - **complete** -- when enabled, every PE at every tick is recorded,
+    unless you set a limit
   - **deterministic** -- same inputs always produce the same trace
 
   ## Storage and ordering
@@ -17,6 +18,12 @@ defmodule ExSystolic.Trace do
   **chronological order** (oldest first), matching the order in which
   events were recorded.  If you access `trace.events` directly, call
   `Enum.reverse/1` to obtain chronological order.
+
+  ## Memory
+
+  A full trace holds one event for each PE and tick, so it grows for as long
+  as the array runs.  To keep only the newest `n` events, enable tracing with
+  `ExSystolic.Array.trace(array, {:bounded, n})`.
 
   ## Use cases
 
@@ -65,9 +72,18 @@ defmodule ExSystolic.Trace do
 
   @type event :: Event.t()
 
-  defstruct events: []
+  @typedoc "The most events a trace keeps."
+  @type limit :: pos_integer() | :infinity
 
-  @type t :: %__MODULE__{events: [event()]}
+  @typedoc """
+  A trace.
+
+  - `:events` -- recorded events, newest first
+  - `:limit` -- set with `limit/2`, default `:infinity`
+  """
+  @type t :: %__MODULE__{events: [event()], limit: limit()}
+
+  defstruct events: [], limit: :infinity
 
   @doc """
   Creates a new trace from a list of events.
@@ -85,10 +101,58 @@ defmodule ExSystolic.Trace do
   end
 
   @doc """
+  Sets the most events the trace keeps, and drops older ones.
+
+  ## Examples
+
+      iex> event = %ExSystolic.Trace.Event{tick: 0, coord: {0,0}, inputs: %{}, outputs: %{}, state_before: 0, state_after: 0}
+      iex> trace = ExSystolic.Trace.new() |> ExSystolic.Trace.limit(2)
+      iex> trace = ExSystolic.Trace.record_all(trace, for(tick <- 0..4, do: %{event | tick: tick}))
+      iex> Enum.map(trace.events, & &1.tick)
+      [4, 3]
+      iex> ExSystolic.Trace.limit(trace, 0)
+      ** (ArgumentError) trace limit must be a positive integer or :infinity, got: 0
+
+  """
+  @spec limit(t(), limit()) :: t()
+  def limit(%__MODULE__{} = trace, :infinity), do: %{trace | limit: :infinity}
+
+  def limit(%__MODULE__{} = trace, limit) when is_integer(limit) and limit > 0 do
+    trim(%{trace | limit: limit})
+  end
+
+  def limit(%__MODULE__{}, other) do
+    raise ArgumentError,
+          "trace limit must be a positive integer or :infinity, got: #{inspect(other)}"
+  end
+
+  @doc """
+  Records the events of a tick, given oldest first.
+
+  A backend calls this once in each tick.  With a limit, the kept events are
+  copied once for each call, so this is faster than calling `record/2` for
+  every event.
+
+  ## Examples
+
+      iex> event = %ExSystolic.Trace.Event{tick: 0, coord: {0,0}, inputs: %{}, outputs: %{}, state_before: 0, state_after: 0}
+      iex> trace = ExSystolic.Trace.record_all(ExSystolic.Trace.new(), [event, %{event | coord: {0,1}}])
+      iex> Enum.map(trace.events, & &1.coord)
+      [{0, 1}, {0, 0}]
+
+  """
+  @spec record_all(t(), [event()]) :: t()
+  def record_all(%__MODULE__{} = trace, []), do: trace
+
+  def record_all(%__MODULE__{} = trace, events) do
+    trim(%{trace | events: Enum.reverse(events, trace.events)})
+  end
+
+  @doc """
   Records a single PE step as a trace event.
 
-  Events are prepended for O(1) amortized recording.  Use `at/2` or
-  `for_coord/2` to retrieve in chronological order.
+  Use `at/2` or `for_coord/2` to retrieve in chronological order, and
+  `record_all/2` to record several events.
 
   ## Examples
 
@@ -102,11 +166,10 @@ defmodule ExSystolic.Trace do
 
   """
   @spec record(t(), event()) :: t()
-  def record(%__MODULE__{events: events} = trace, event) do
-    # Prepend for O(1) amortized appends; callers that care about
-    # chronological order can reverse.
-    %__MODULE__{trace | events: [event | events]}
-  end
+  def record(%__MODULE__{} = trace, event), do: record_all(trace, [event])
+
+  defp trim(%__MODULE__{limit: :infinity} = trace), do: trace
+  defp trim(%__MODULE__{} = trace), do: %{trace | events: Enum.take(trace.events, trace.limit)}
 
   @doc """
   Filters trace events by tick number, returned in chronological order.

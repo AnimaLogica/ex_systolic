@@ -83,7 +83,7 @@ defmodule ExSystolic.Backend do
           links = LinkOps.write_pe_outputs(links, outputs)
 
           # 7. RECORD.  The events are already sorted.
-          trace = Enum.reduce(events, array.trace, &Trace.record(&2, &1))
+          trace = Trace.record_all(array.trace, events)
 
           %{
             array
