@@ -144,7 +144,7 @@ defmodule ExSystolic.Backend.Partitioned do
     new_trace =
       events
       |> Enum.sort_by(& &1.coord)
-      |> Enum.reduce(trace, &Trace.record(&2, &1))
+      |> then(&Trace.record_all(trace, &1))
 
     %{
       array

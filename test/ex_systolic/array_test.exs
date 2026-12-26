@@ -152,6 +152,30 @@ defmodule ExSystolic.ArrayTest do
       array = Array.new(rows: 1, cols: 1) |> Array.trace(true) |> Array.trace(false)
       assert array.trace_enabled == false
     end
+
+    test "a bounded trace enables tracing with a limit, and true removes the limit" do
+      bounded = Array.new(rows: 1, cols: 1) |> Array.trace({:bounded, 3})
+      assert {bounded.trace_enabled, bounded.trace.limit} == {true, 3}
+
+      full = Array.trace(bounded, true)
+      assert {full.trace_enabled, full.trace.limit} == {true, :infinity}
+    end
+
+    test "an invalid trace mode is rejected" do
+      array = Array.new(rows: 1, cols: 1)
+
+      for mode <- [:full, nil, 5, {:bounded, 1.5}] do
+        assert_raise ArgumentError, "unknown trace mode #{inspect(mode)}", fn ->
+          Array.trace(array, mode)
+        end
+      end
+
+      for limit <- [0, -1] do
+        assert_raise ArgumentError, ~r/must be a positive integer/, fn ->
+          Array.trace(array, {:bounded, limit})
+        end
+      end
+    end
   end
 
   describe "new/1 with space option" do

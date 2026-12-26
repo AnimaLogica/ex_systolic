@@ -501,6 +501,19 @@ end
 ]
 ```
 
+A full trace grows with every tick. For a long run, keep only the newest
+events. Each PE records one event in a tick, so this keeps the last 2 ticks
+of the 4 PEs:
+
+```elixir
+result = array |> Array.trace({:bounded, 8}) |> Clock.run(ticks: 1_000)
+result.trace.events |> Enum.map(& &1.tick) |> Enum.uniq()
+```
+
+```text
+[999, 998]
+```
+
 ---
 
 ## Custom Processing Elements

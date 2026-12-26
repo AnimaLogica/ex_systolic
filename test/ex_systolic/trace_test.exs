@@ -75,6 +75,54 @@ defmodule ExSystolic.TraceTest do
     end
   end
 
+  describe "limit/2" do
+    defp numbered(ticks) do
+      for tick <- ticks do
+        %Event{
+          tick: tick,
+          coord: {0, 0},
+          inputs: %{},
+          outputs: %{},
+          state_before: 0,
+          state_after: 0
+        }
+      end
+    end
+
+    defp ticks(trace), do: Enum.map(trace.events, & &1.tick)
+
+    test "record/2 and record_all/2 keep the same newest events" do
+      for limit <- 1..6 do
+        trace = Trace.limit(Trace.new(), limit)
+        one_by_one = Enum.reduce(numbered(0..4), trace, &Trace.record(&2, &1))
+
+        assert ticks(one_by_one) == Enum.take([4, 3, 2, 1, 0], limit)
+        assert one_by_one == Trace.record_all(trace, numbered(0..4))
+
+        assert one_by_one ==
+                 trace |> Trace.record_all(numbered(0..2)) |> Trace.record_all(numbered(3..4))
+      end
+    end
+
+    test "a limit drops older events that were already recorded" do
+      trace = Trace.new() |> Trace.record_all(numbered(0..4)) |> Trace.limit(2)
+      assert ticks(trace) == [4, 3]
+
+      assert trace |> Trace.limit(:infinity) |> Trace.record_all(numbered(5..6)) |> ticks() == [
+               6,
+               5,
+               4,
+               3
+             ]
+    end
+
+    test "queries return the kept events, oldest first" do
+      trace = Trace.new() |> Trace.limit(3) |> Trace.record_all(numbered(0..4))
+      assert trace |> Trace.for_coord({0, 0}) |> Enum.map(& &1.tick) == [2, 3, 4]
+      assert Trace.at(trace, 1) == []
+    end
+  end
+
   describe "at/2" do
     test "filters by tick" do
       e0 = %Event{
