@@ -86,12 +86,12 @@ end
 nodes = for {id, name} <- names, do: ~s(  #{name}["#{label.(id)}"])
 
 inputs =
-  for {{id, port}, i} <- Enum.with_index(graph.inputs) do
+  for {{id, port}, i} <- Enum.with_index(Graph.inputs(graph)) do
     ~s{  in#{i}(["#{port}"]) --> #{names[id]}}
   end
 
 edges =
-  for %{from: {from, port}, to: {to, _port}} <- graph.edges do
+  for %{from: {from, port}, to: {to, _port}} <- Graph.edges(graph) do
     "  #{names[from]} -- #{port} --> #{names[to]}"
   end
 

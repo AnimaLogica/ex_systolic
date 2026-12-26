@@ -115,12 +115,12 @@ aggregate = fn n ->
   end
 
   graph = add_level.(add_level, graph, leaves, 1)
-  {graph, Map.new(graph.nodes, &{&1, if(match?({:leaf, _}, &1), do: Pass, else: Add)})}
+  {graph, Map.new(Graph.nodes(graph), &{&1, if(match?({:leaf, _}, &1), do: Pass, else: Add)})}
 end
 
 # Returns a function that calculates every node from the external inputs.
 full = fn {graph, pes} ->
-  sources = Enum.group_by(graph.edges, &elem(&1.to, 0), &elem(&1.from, 0))
+  sources = Enum.group_by(Graph.edges(graph), &elem(&1.to, 0), &elem(&1.from, 0))
   functions = %{Pass => &Functions.pass/1, Add => &Functions.add/1}
 
   steps =
@@ -147,7 +147,7 @@ end
 # Changes `changed` inputs of an engine that already has a value everywhere.
 compare = fn name, {graph, pes} = built, changed ->
   {:ok, engine} = Incremental.new(graph, pes)
-  before = Map.new(graph.inputs, fn {id, :in} -> {{:input, id}, 1} end)
+  before = Map.new(Graph.inputs(graph), fn {id, :in} -> {{:input, id}, 1} end)
   {:ok, engine, _report} = Incremental.run_epoch(engine, batch.(1, before))
 
   changes = before |> Enum.sort() |> Enum.take(changed) |> Map.new(fn {key, _} -> {key, 2} end)
@@ -158,12 +158,12 @@ compare = fn name, {graph, pes} = built, changed ->
   {:ok, updated, report} = Incremental.run_epoch(engine, update)
   values = recalculate.(inputs)
 
-  for id <- graph.nodes do
+  for id <- Graph.nodes(graph) do
     {:ok, %{out: value}} = Incremental.node_outputs(updated, id)
     if value != values[id], do: raise("#{name}: node #{inspect(id)} differs")
   end
 
-  IO.puts("#{name}: #{length(report.evaluated)} of #{length(graph.nodes)} nodes evaluated")
+  IO.puts("#{name}: #{length(report.evaluated)} of #{length(Graph.nodes(graph))} nodes evaluated")
 
   [
     {"#{name}_incremental", fn -> Incremental.run_epoch(engine, update) end},

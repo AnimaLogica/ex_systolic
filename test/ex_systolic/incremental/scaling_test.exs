@@ -25,22 +25,22 @@ defmodule ExSystolic.Incremental.ScalingTest do
   defp pairs(count) do
     ids = Enum.to_list(1..count)
 
-    %Graph{
+    Graph.new(
       nodes: Enum.flat_map(ids, &[{:x, &1}, {:y, &1}]),
       inputs: Enum.map(ids, &{{:x, &1}, :in}),
       edges: Enum.map(ids, &edge({:x, &1}, {:y, &1}))
-    }
+    )
   end
 
   defp fan_out(count) do
-    %Graph{
+    Graph.new(
       nodes: Enum.to_list(0..count),
       inputs: [{0, :in}],
       edges: Enum.map(1..count, &edge(0, &1))
-    }
+    )
   end
 
-  defp new(graph), do: Incremental.new(graph, Map.new(graph.nodes, &{&1, PassPE}))
+  defp new(graph), do: Incremental.new(graph, Map.new(Graph.nodes(graph), &{&1, PassPE}))
 
   defp batch(node),
     do: %{epoch: 1, updates: [%{type: :latest, node: node, port: :in, revision: 1, value: 1}]}
@@ -101,6 +101,24 @@ defmodule ExSystolic.Incremental.ScalingTest do
 
       assert large < small * 16
     end
+  end
+
+  test "building a graph grows roughly with the number of nodes" do
+    [small, large] =
+      for count <- [500, 4_000] do
+        {work, graph} =
+          reductions(fn ->
+            graph = Enum.reduce(0..count, Graph.new(), &Graph.add_node(&2, &1))
+            graph = Enum.reduce(1..count, graph, &Graph.connect(&2, {&1 - 1, :out}, {&1, :in}))
+            Enum.reduce(1..count, graph, &Graph.add_input(&2, &1, :price))
+          end)
+
+        assert length(Graph.edges(graph)) == count
+        assert length(Graph.inputs(graph)) == count
+        work
+      end
+
+    assert large < small * 16
   end
 
   test "building an engine grows roughly with the number of nodes" do

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `ExSystolic.Space.Graph` -- directed acyclic topology with named ports, explicit external inputs, insertion-order enumeration, topological order, and structured validation
+- `ExSystolic.Space.Graph` -- directed acyclic topology with named ports, explicit external inputs, insertion-order enumeration, topological order, and structured validation. Read it with `nodes/1`, `edges/1` and `inputs/1`, or build it from lists with `new/1`
 - `ExSystolic.IncrementalPE` -- separate PE contract for incremental evaluation
 - `ExSystolic.Incremental.Error` -- structured errors, with a table of every reason
 - `ExSystolic.Examples.RunningTotal` -- example incremental PE

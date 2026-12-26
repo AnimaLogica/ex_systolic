@@ -262,7 +262,7 @@ defmodule ExSystolic.Incremental do
          nodes: nodes,
          order: order,
          index: order |> Enum.with_index() |> Map.new(),
-         out_edges: Enum.group_by(graph.edges, &elem(&1.from, 0)),
+         out_edges: Enum.group_by(Graph.edges(graph), &elem(&1.from, 0)),
          epoch: nil,
          trace: trace
        }}
@@ -399,14 +399,14 @@ defmodule ExSystolic.Incremental do
   end
 
   defp validate_latency(graph) do
-    case for edge <- graph.edges, edge.latency != 1, do: {edge.from, edge.to, edge.latency} do
+    case for edge <- Graph.edges(graph), edge.latency != 1, do: {edge.from, edge.to, edge.latency} do
       [] -> :ok
       bad -> {:error, Error.new(:invalid_latency, details: bad)}
     end
   end
 
   defp validate_pe_nodes(graph, pes) do
-    known = Map.new(graph.nodes, &{&1, true})
+    known = Map.new(Graph.nodes(graph), &{&1, true})
     unknown = pes |> Map.keys() |> Enum.reject(&is_map_key(known, &1)) |> Enum.sort()
 
     case Graph.validate_pes(graph, pes) do
@@ -417,9 +417,9 @@ defmodule ExSystolic.Incremental do
   end
 
   defp init_nodes(graph, pes) do
-    external = Map.new(graph.inputs, &{&1, true})
+    external = Map.new(Graph.inputs(graph), &{&1, true})
 
-    reduce_ok(graph.nodes, %{}, fn id, nodes ->
+    reduce_ok(Graph.nodes(graph), %{}, fn id, nodes ->
       with {:ok, node} <- init_node(id, Map.fetch!(pes, id), external) do
         {:ok, Map.put(nodes, id, node)}
       end
@@ -513,7 +513,7 @@ defmodule ExSystolic.Incremental do
   end
 
   defp validate_edge_ports(graph, nodes) do
-    each_ok(graph.edges, fn edge ->
+    each_ok(Graph.edges(graph), fn edge ->
       with {:ok, from} <- fetch_declared(nodes, edge.from, :out),
            {:ok, to} <- fetch_declared(nodes, edge.to, :in) do
         check_same_kind(edge, from.kind, to.kind)
@@ -529,7 +529,7 @@ defmodule ExSystolic.Incremental do
   end
 
   defp validate_external_ports(graph, nodes) do
-    each_ok(graph.inputs, fn endpoint ->
+    each_ok(Graph.inputs(graph), fn endpoint ->
       with {:ok, _spec} <- fetch_declared(nodes, endpoint, :in), do: :ok
     end)
   end
@@ -542,10 +542,10 @@ defmodule ExSystolic.Incremental do
   end
 
   defp validate_connected(graph, nodes) do
-    internal = Map.new(graph.edges, &{&1.to, true})
+    internal = Map.new(Graph.edges(graph), &{&1.to, true})
 
     unconnected =
-      for id <- graph.nodes,
+      for id <- Graph.nodes(graph),
           port <- Map.fetch!(nodes, id).inputs,
           port.required and not port.external?,
           not is_map_key(internal, {id, port.name}),
