@@ -15,28 +15,28 @@ defmodule ExSystolic.Backend do
 
   ## Tick contract (BSP)
 
-  Every backend must implement the following six steps in order, every
-  tick.  Skipping or reordering breaks determinism.
+  Every backend must perform these seven steps in order, on every tick.
+  Skipping or reordering them breaks determinism.
 
-  1. **INJECT** -- push pending external input streams into matching
-     boundary link buffers.  Defer when target is full or absent.
-  2. **READ** -- drain every link buffer once into a `{coord, port} =>
-     value` map.  Missing links yield `:empty`.
-  3. **EXECUTE** -- invoke `PE.step/4` for every PE with the read
-     inputs.  PEs may execute in parallel **iff** they cannot observe
-     each other's writes within the same tick (BSP barrier).
-  4. **COLLECT** -- gather all PE outputs into a `coord => outputs`
-     map.
-  5. **WRITE** -- for each output port that has a matching link
-     `from`-endpoint, write the value to that link's buffer.  Drop
-     otherwise (e.g. the conventional `:result` port).
-  6. **RECORD** -- if tracing is enabled, record one `Trace.Event` per
-     PE per tick.  Events must be recorded in deterministic order
-     (sorted by `{tick, coord}`).
+  1. **ADVANCE** -- reduce the remaining delay of every value in flight.
+     Without this step, PE outputs never become readable.
+  2. **INJECT** -- move the next value of each external input stream into
+     its boundary link.  Defer it when the link is full.  Raise when no
+     link matches the stream.
+  3. **READ** -- take the ready value from every link, as a
+     `{coord, port} => value` map.  A link with nothing ready yields
+     `:empty`.
+  4. **EXECUTE** -- call `PE.step/4` for every PE.  PEs may run in
+     parallel only if they cannot see each other's outputs from the same
+     tick.
+  5. **COLLECT** -- gather the outputs as a `coord => outputs` map.
+  6. **WRITE** -- write each output to every link that starts at its port.
+     An output with no link, such as `:result`, is dropped.
+  7. **RECORD** -- when tracing is enabled, record one `Trace.Event` for
+     each PE, sorted by `{tick, coord}`.
 
-  Helpers in `ExSystolic.Backend.LinkOps` implement steps 1, 2, and 5
-  consistently across backends; you should always use them rather than
-  re-implementing the link bookkeeping.
+  `ExSystolic.Backend.LinkOps` implements steps 1, 2, 3 and 6.  Use it
+  instead of handling links directly.
 
   ## Selecting a backend
 
@@ -52,22 +52,54 @@ defmodule ExSystolic.Backend do
 
   ## Implementing a custom backend
 
-  A backend must implement `run/2` which takes an `ExSystolic.Array.t()`
-  and a keyword list of options, and returns the final array state.
+  A backend implements `c:run/2`.  This complete example runs one tick at
+  a time in the calling process:
 
-      defmodule MyBackend do
+      defmodule SequentialBackend do
         @behaviour ExSystolic.Backend
+
+        alias ExSystolic.Backend.{Interpreted, LinkOps}
+        alias ExSystolic.Trace
 
         @impl true
         def run(array, opts) do
           ticks = Keyword.fetch!(opts, :ticks)
-          # ... execute ticks following the BSP contract ...
+          Enum.reduce(1..ticks//1, array, fn _, acc -> tick(acc) end)
+        end
+
+        defp tick(array) do
+          # 1. ADVANCE and 2. INJECT
+          links = LinkOps.advance_links(array.links)
+          {links, streams} = LinkOps.inject_streams(links, array.input_streams)
+
+          # 3. READ
+          {inputs, links} = LinkOps.drain_links(links, Enum.map(links, & &1.to))
+
+          # 4. EXECUTE and 5. COLLECT
+          {pes, outputs, events} =
+            Interpreted.execute_tick(array.pes, inputs, array.tick, array.trace_enabled)
+
+          # 6. WRITE
+          links = LinkOps.write_pe_outputs(links, outputs)
+
+          # 7. RECORD.  The events are already sorted.
+          trace = Enum.reduce(events, array.trace, &Trace.record(&2, &1))
+
+          %{
+            array
+            | pes: pes,
+              links: links,
+              input_streams: streams,
+              tick: array.tick + 1,
+              trace: trace
+          }
         end
       end
 
-  Run your backend through the conformance suite at
-  `ExSystolic.Backend.ConformanceTest` to verify it preserves
-  determinism.
+  `Clock.run/2` accepts only the built-in backends.  Call a custom backend
+  directly, for example `SequentialBackend.run(array, ticks: 10)`.  Its
+  result must equal that of `Clock.run(array, ticks: 10)`, including the
+  trace.
   """
 
   @doc """

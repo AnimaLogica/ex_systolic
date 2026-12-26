@@ -29,7 +29,7 @@ defmodule ExSystolic.Link do
 
   Links are purely functional data structures.  Every operation returns a
   new link struct; nothing is mutated.  Two links with identical fields
-  always produce identical behaviour, which makes execution fully
+  always produce identical behavior, which makes execution fully
   deterministic.
   """
 
@@ -272,12 +272,12 @@ defmodule ExSystolic.Link do
   """
   @spec tick(t()) :: t()
   def tick(%__MODULE__{buffer: buf} = link) do
-    new_buf =
-      buf
-      |> :queue.to_list()
-      |> Enum.map(fn {value, delay} -> {value, max(delay - 1, 0)} end)
-      |> :queue.from_list()
-
-    %{link | buffer: new_buf}
+    if :queue.is_empty(buf) do
+      link
+    else
+      %{link | buffer: :queue.filtermap(&{true, advance(&1)}, buf)}
+    end
   end
+
+  defp advance({value, delay}), do: {value, max(delay - 1, 0)}
 end

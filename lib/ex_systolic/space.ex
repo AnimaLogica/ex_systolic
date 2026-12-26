@@ -6,8 +6,8 @@ defmodule ExSystolic.Space do
 
   1. **Coordinate validation** -- is a given term a valid coordinate in
      this space?
-  2. **Neighbour relationships** -- given a coordinate, what are its
-     neighbours and which port connects to each?
+  2. **Neighbor relationships** -- given a coordinate, what are its
+     neighbors and which port connects to each?
   3. **Port definitions** -- which named ports does a coordinate expose?
   4. **Link topology** -- given a direction, produce the full set of
      internal and boundary links.
@@ -68,14 +68,14 @@ defmodule ExSystolic.Space do
   @callback normalize(term()) :: {:ok, coord()} | {:error, term()}
 
   @doc """
-  Returns the neighbours of a coordinate as a map of `port => neighbour`.
+  Returns the neighbors of a coordinate as a map of `port => neighbor`.
 
   The shape and meaning of `opts` is defined by the concrete space
   implementation (for example, `rows:` / `cols:` for a rectangular
   grid, or an adjacency map for a graph space).
 
-  A neighbour may be a single coordinate, a list of coordinates (fan-out),
-  or `nil` when the port has no neighbour.
+  A neighbor may be a single coordinate, a list of coordinates (fan-out),
+  or `nil` when the port has no neighbor.
   """
   @callback neighbors(coord(), opts :: term()) :: %{optional(port_name()) => neighbor()}
 
@@ -118,7 +118,9 @@ defmodule ExSystolic.Space do
   Returns every link for this space configuration.
 
   Optional.  When present, `Array.materialize_links/1` uses this
-  callback instead of walking `neighbors/2`.
+  callback instead of walking `neighbors/2`.  A space with ports other
+  than `:north`, `:south`, `:east` and `:west` must implement it to use
+  `Array.materialize_links/1`.
   """
   @callback all_links(opts :: term()) :: [ExSystolic.Link.t()]
 

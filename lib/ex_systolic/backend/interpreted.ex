@@ -47,8 +47,8 @@ defmodule ExSystolic.Backend.Interpreted do
   - `tick_outputs` -- map of coord => outputs map
   - `trace_events` -- list of trace events (empty if tracing disabled)
 
-  PEs are executed in sorted coordinate order.  Inputs are grouped by
-  coordinate once per tick.
+  PEs are executed in sorted coordinate order, and trace events are
+  returned in that order.
 
   ## Examples
 
@@ -70,12 +70,39 @@ defmodule ExSystolic.Backend.Interpreted do
           {%{ExSystolic.Space.coord() => {module(), ExSystolic.PE.state()}},
            %{ExSystolic.Space.coord() => ExSystolic.PE.outputs()}, [Trace.Event.t()]}
   def execute_tick(pes, inputs_map, tick, trace_enabled) do
-    grouped = LinkOps.group_inputs(inputs_map)
+    execute_pes(pes, LinkOps.group_inputs(inputs_map), tick, trace_enabled)
+  end
 
+  @doc """
+  Executes one tick for the given PEs, with inputs already grouped by
+  coordinate.
+
+  Works like `execute_tick/4`.  `inputs` is the result of
+  `ExSystolic.Backend.LinkOps.group_inputs/1`.  Use it to run part of an
+  array without sending the inputs of every other PE.
+
+  ## Examples
+
+      iex> pes = %{{0, 0} => {ExSystolic.PE.MAC, 0}}
+      iex> inputs = %{{0, 0} => %{west: 3, north: 4}}
+      iex> {new_pes, _outputs, []} = ExSystolic.Backend.Interpreted.execute_pes(pes, inputs, 0, false)
+      iex> new_pes
+      %{{0, 0} => {ExSystolic.PE.MAC, 12}}
+
+  """
+  @spec execute_pes(
+          %{ExSystolic.Space.coord() => {module(), ExSystolic.PE.state()}},
+          %{ExSystolic.Space.coord() => ExSystolic.PE.inputs()},
+          non_neg_integer(),
+          boolean()
+        ) ::
+          {%{ExSystolic.Space.coord() => {module(), ExSystolic.PE.state()}},
+           %{ExSystolic.Space.coord() => ExSystolic.PE.outputs()}, [Trace.Event.t()]}
+  def execute_pes(pes, inputs, tick, trace_enabled) do
     pes
     |> Enum.sort_by(fn {coord, _} -> coord end)
     |> Enum.reduce({%{}, %{}, []}, fn {coord, {mod, state}}, {acc_pes, acc_outs, acc_evts} ->
-      pe_inputs = Map.get(grouped, coord, %{})
+      pe_inputs = Map.get(inputs, coord, %{})
       context = %{coord: coord}
       {new_state, pe_outputs} = mod.step(state, pe_inputs, tick, context)
 
@@ -100,7 +127,7 @@ defmodule ExSystolic.Backend.Interpreted do
        new_events}
     end)
     |> then(fn {new_pes, outputs, events} ->
-      {new_pes, outputs, Enum.sort_by(events, &{&1.tick, &1.coord})}
+      {new_pes, outputs, Enum.reverse(events)}
     end)
   end
 

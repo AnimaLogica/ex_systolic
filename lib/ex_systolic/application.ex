@@ -10,7 +10,7 @@ defmodule ExSystolic.Application do
     `ExSystolic.Backend.Partitioned`.
   - **Poolex pool** named `:systolic_pool` -- pool of stateless
     `ExSystolic.Backend.PoolexWorker` GenServers used by the
-    partitioned backend when `pool: true` is selected.
+    partitioned backend when `dispatch: :pool` is selected.
 
   The pool size and overflow default to `System.schedulers_online()`.
 

@@ -6,12 +6,13 @@ defmodule ExSystolic.Backend.Partitioned do
   dispatches tile computations in parallel.  Each tick follows the
   Bulk Synchronous Parallel (BSP) model:
 
-  1. **Inject** -- push external input streams into boundary links
-  2. **Read** -- read all link buffers (globally, before any PE executes)
-  3. **Dispatch** -- submit tile PE computations in parallel
-  4. **Collect** -- gather all tile results
-  5. **Write** -- write all outputs into link buffers
-  6. **Record** -- merge trace events
+  1. **Advance** -- reduce the remaining delay of every value in flight
+  2. **Inject** -- push external input streams into boundary links
+  3. **Read** -- read all link buffers (globally, before any PE executes)
+  4. **Execute** -- run the PEs of each tile in parallel
+  5. **Collect** -- gather all tile results
+  6. **Write** -- write all outputs into link buffers
+  7. **Record** -- merge trace events
 
   ## Dispatch strategies
 
@@ -42,14 +43,10 @@ defmodule ExSystolic.Backend.Partitioned do
 
   ## When to use
 
-  Use the partitioned backend when:
-
-  - The array is large enough that parallelism helps (> 8x8)
-  - You need multi-core throughput
-  - You have confirmed determinism parity with the interpreted backend
-
-  For small arrays or debugging, the interpreted backend is simpler and
-  has less overhead.
+  Use this backend when each PE step does enough work to outweigh sending
+  its tile to another process and back.  Measure first: for short steps such
+  as `ExSystolic.PE.MAC`, the interpreted backend is faster at every size
+  measured up to 16x16.  See `bench/gemm.exs`.
 
   ## Examples
 
@@ -80,16 +77,17 @@ defmodule ExSystolic.Backend.Partitioned do
   def run(array, opts) do
     ensure_grid2d!(array)
     ticks = Keyword.fetch!(opts, :ticks)
-    step_opts = Keyword.take(opts, [:tile_rows, :tile_cols, :dispatch])
+    dispatch = Keyword.get(opts, :dispatch, :tasks)
+    tiles = tile_coords(array, opts)
 
-    Enum.reduce(1..ticks//1, array, fn _, acc -> step(acc, step_opts) end)
+    Enum.reduce(1..ticks//1, array, fn _, acc -> tick(acc, tiles, dispatch) end)
   end
 
   @doc """
   Executes a single tick using the partitioned backend.
 
-  This is the BSP step: inject, read, dispatch, collect, write, record,
-  advance.  Links are managed globally (like the interpreted backend);
+  This is the BSP step: advance, inject, read, execute, collect, write,
+  record.  Links are managed globally (like the interpreted backend);
   only PE execution is parallelized across tiles.
 
   ## Examples
@@ -105,7 +103,17 @@ defmodule ExSystolic.Backend.Partitioned do
   @spec step(Array.t(), keyword()) :: Array.t()
   def step(array, opts \\ []) do
     ensure_grid2d!(array)
+    tick(array, tile_coords(array, opts), Keyword.get(opts, :dispatch, :tasks))
+  end
 
+  # The coordinates of each tile.  They do not change between ticks.
+  defp tile_coords(array, opts) do
+    array
+    |> TilePartitioner.partition(Keyword.take(opts, [:tile_rows, :tile_cols]))
+    |> Enum.map(& &1.coords)
+  end
+
+  defp tick(array, tiles, dispatch) do
     %{
       pes: pes,
       links: links,
@@ -115,37 +123,28 @@ defmodule ExSystolic.Backend.Partitioned do
       input_streams: input_streams
     } = array
 
-    dispatch = Keyword.get(opts, :dispatch, :tasks)
-    tile_opts = Keyword.take(opts, [:tile_rows, :tile_cols])
-
     links_advanced = LinkOps.advance_links(links)
 
     {links_after_inject, remaining_streams} =
       LinkOps.inject_streams(links_advanced, input_streams)
 
-    input_ports =
-      links_after_inject
-      |> Enum.map(& &1.to)
-      |> Enum.uniq()
-
+    input_ports = Enum.map(links_after_inject, & &1.to)
     {inputs_map, drained_links} = LinkOps.drain_links(links_after_inject, input_ports)
+    inputs = LinkOps.group_inputs(inputs_map)
 
-    tiles = TilePartitioner.partition(%{array | pes: pes}, tile_opts)
-
-    tile_results = dispatch_tiles(tiles, inputs_map, tick, trace_enabled, dispatch)
-
-    {new_pes, tick_outputs, all_events} = collect_results(tile_results, pes)
+    # Data sent to another process is copied, so each tile gets only its own.
+    {new_pes, tick_outputs, events} =
+      tiles
+      |> Enum.map(&{Map.take(pes, &1), Map.take(inputs, &1)})
+      |> dispatch_tiles(tick, trace_enabled, dispatch)
+      |> merge_results()
 
     new_links = LinkOps.write_pe_outputs(drained_links, tick_outputs)
 
     new_trace =
-      if trace_enabled do
-        all_events
-        |> Enum.sort_by(&{&1.tick, &1.coord})
-        |> Enum.reduce(trace, &Trace.record(&2, &1))
-      else
-        trace
-      end
+      events
+      |> Enum.sort_by(& &1.coord)
+      |> Enum.reduce(trace, &Trace.record(&2, &1))
 
     %{
       array
@@ -157,31 +156,28 @@ defmodule ExSystolic.Backend.Partitioned do
     }
   end
 
-  defp dispatch_tiles(tiles, inputs_map, tick, trace_enabled, :tasks) do
-    # `ordered: true` keeps results in the same order as `tiles`, ensuring
-    # the trace event list is reproducible across runs even though execution
-    # is parallel. `Task.Supervisor.async_stream/4` ties spawned tasks to
-    # the application's supervision tree so they cannot leak on doctest
-    # failure or process exit.
-    ExSystolic.TaskSupervisor
-    |> Task.Supervisor.async_stream(
-      tiles,
-      fn tile -> Interpreted.execute_tick(tile.pes, inputs_map, tick, trace_enabled) end,
-      max_concurrency: System.schedulers_online(),
-      ordered: true,
-      timeout: :infinity
-    )
-    |> Enum.zip(tiles)
-    |> Enum.map(fn {{:ok, result}, tile} -> {tile, result} end)
+  defp dispatch_tiles(tiles, tick, trace_enabled, :tasks) do
+    run_concurrently(tiles, fn {pes, inputs} ->
+      Interpreted.execute_pes(pes, inputs, tick, trace_enabled)
+    end)
   end
 
-  defp dispatch_tiles(tiles, inputs_map, tick, trace_enabled, :pool) do
+  defp dispatch_tiles(tiles, tick, trace_enabled, :pool) do
+    run_concurrently(tiles, fn {pes, inputs} ->
+      run_in_pool({:run_tile, pes, inputs, tick, trace_enabled})
+    end)
+  end
+
+  defp dispatch_tiles(_tiles, _tick, _trace_enabled, other) do
+    raise ArgumentError,
+          "unknown dispatch strategy #{inspect(other)}; expected :tasks or :pool"
+  end
+
+  # Tasks run under the application's supervisor, so they cannot outlive
+  # it.  Results are in the order of `tiles`.
+  defp run_concurrently(tiles, fun) do
     ExSystolic.TaskSupervisor
-    |> Task.Supervisor.async_stream(
-      tiles,
-      fn tile ->
-        {tile, pool_dispatch_tile(tile.pes, inputs_map, tick, trace_enabled)}
-      end,
+    |> Task.Supervisor.async_stream(tiles, fun,
       max_concurrency: System.schedulers_online(),
       ordered: true,
       timeout: :infinity
@@ -189,39 +185,31 @@ defmodule ExSystolic.Backend.Partitioned do
     |> Enum.map(fn {:ok, result} -> result end)
   end
 
-  defp dispatch_tiles(_tiles, _inputs_map, _tick, _trace_enabled, other) do
-    raise ArgumentError,
-          "unknown dispatch strategy #{inspect(other)}; expected :tasks or :pool"
-  end
+  defp run_in_pool(request) do
+    call_worker = &GenServer.call(&1, request, :infinity)
 
-  defp pool_dispatch_tile(pes, inputs_map, tick, trace_enabled) do
-    case Poolex.run(
-           :systolic_pool,
-           fn worker ->
-             GenServer.call(
-               worker,
-               {:run_tile, pes, inputs_map, tick, trace_enabled},
-               :infinity
-             )
-           end,
-           checkout_timeout: :infinity
-         ) do
+    case Poolex.run(:systolic_pool, call_worker, checkout_timeout: :infinity) do
       {:ok, result} ->
         result
 
       {:error, reason} ->
         raise "Poolex dispatch failed: #{inspect(reason)}"
     end
+  after
+    await_release()
   end
 
-  defp collect_results(tile_results, _original_pes) do
-    {new_pes, tick_outputs, all_events} =
-      Enum.reduce(tile_results, {%{}, %{}, []}, fn {_tile, {tile_pes, tile_outputs, tile_events}},
-                                                   {acc_pes, acc_outs, acc_evts} ->
-        {Map.merge(acc_pes, tile_pes), Map.merge(acc_outs, tile_outputs), tile_events ++ acc_evts}
-      end)
+  # `Poolex.run/3` releases the worker with a cast.  If this process exits
+  # before the pool handles it, Poolex treats the exit as a crash and kills
+  # the worker, which may already be running another tile.  Messages from one
+  # process arrive in order, so the reply shows that the release was handled.
+  defp await_release, do: :sys.get_state(:systolic_pool)
 
-    {new_pes, tick_outputs, all_events}
+  defp merge_results(tile_results) do
+    Enum.reduce(tile_results, {%{}, %{}, []}, fn {pes, outputs, events},
+                                                 {all_pes, all_outs, all} ->
+      {Map.merge(all_pes, pes), Map.merge(all_outs, outputs), events ++ all}
+    end)
   end
 
   defp ensure_grid2d!(%{space: {Grid2D, _opts}}), do: :ok

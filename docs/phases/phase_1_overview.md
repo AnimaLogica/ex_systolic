@@ -4,7 +4,7 @@
 
 Phase 1 delivers a correct, minimal, interpreted systolic array simulator running in a single BEAM process. The implementation includes:
 
-- **ExSystolic.Grid** -- rectangular coordinate geometry with neighbour lookups
+- **ExSystolic.Grid** -- rectangular coordinate geometry with neighbor lookups
 - **ExSystolic.Link** -- FIFO communication channels between PE ports
 - **ExSystolic.PE** -- behaviour for processing elements
 - **ExSystolic.PE.MAC** -- multiply-accumulate PE (the classic systolic PE)

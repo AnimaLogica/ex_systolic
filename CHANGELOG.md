@@ -9,14 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `ExSystolic.Space.Graph` -- directed acyclic topology with named ports, explicit external inputs, insertion-order enumeration, topological order, and structured validation
+- `ExSystolic.Space.Graph` -- directed acyclic topology with named ports, explicit external inputs, insertion-order enumeration, topological order, and structured validation. Read it with `nodes/1`, `edges/1` and `inputs/1`, or build it from lists with `new/1`
 - `ExSystolic.IncrementalPE` -- separate PE contract for incremental evaluation
+- `ExSystolic.Incremental.Error` -- structured errors, with a table of every reason
+- `ExSystolic.Examples.RunningTotal` -- example incremental PE
 - `ExSystolic.Incremental` -- deterministic interpreted epochs with `:latest` and `:events` ports, input versions, replay-based correction, and epoch reports
-- Incremental tracing modes: `:disabled`, `:full`, and `{:bounded, n}`
+- Incremental tracing modes: `:disabled`, `:full`, and `{:bounded, n}`. Read a trace with `Incremental.Trace.events/1`.
 - Telemetry event `[:ex_systolic, :incremental, :epoch]` with evaluated count, skipped count, and duration
 - `Array.put_pe/4` -- assign a PE and options to one node
 - Optional `Space.all_links/1` callback used by `Array.materialize_links/1`
-- `bench/` with Benchee, GEMM baseline, graph, and portfolio measurements
+- `Backend.Interpreted.execute_pes/4` -- runs part of an array from inputs already grouped by coordinate
+- `bench/` with Benchee, GEMM baseline, graph, and portfolio measurements. Graph and portfolio jobs are compared with a full recalculation that gives the same results.
+- `scripts/verify_docs.exs` -- runs the code in the README, tutorials and notebooks, and checks the results they state. CI runs it.
 - Finance example Mix project at `examples/finance/`
 - Livebook `notebooks/positions_and_pnl.livemd` and four tutorials under `docs/tutorials/`
 - Direct `:telemetry` dependency
@@ -30,13 +34,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dispatch: :pool` checks out tiles concurrently. Results remain in tile order.
 - An input stream with no matching link raises `ArgumentError` instead of being dropped.
 - `Array.new/1`, `fill/2`, and `fill/3` enumerate `Space.coords/1`. `array.grid` is `nil` for non-Grid2D spaces.
+- The backend contract documents seven steps, starting with ADVANCE. A custom backend must call `LinkOps.advance_links/1` first in every tick.
 - Coordinates are `Space.coord()`. Ports may be `atom()` or `{atom(), term()}`.
 - Partitioned execution raises `ArgumentError` for non-Grid2D spaces.
-- Link operations index endpoints once per tick so cost grows with nodes plus links.
+- Link operations walk the link list once, so the cost of a tick grows with nodes plus links.
+- `Array.materialize_links/1` raises `ArgumentError` for a space without `all_links/1` that has ports other than `:north`, `:south`, `:east` and `:west`. The destination port is not known.
+- Partitioned dispatch sends each tile only its own inputs, and divides the array into tiles once per run.
 
 ### Migration notes
 
-- If a v0.2.0 program relied on silent fan-out loss, shared input ports, ignored latency, dropped unmatched inputs, or unsorted partitioned traces, update it to the behaviours above.
+- If a v0.2.0 program relied on silent fan-out loss, shared input ports, ignored latency, dropped unmatched inputs, or unsorted partitioned traces, update it to the behaviors above.
 - Grid and GEMM numeric results are unchanged.
 - Incremental graphs accept only latency-1 edges. Clocked graphs may use latency greater than 1.
 - Partitioned graph execution is deferred to v0.4.0.
@@ -44,8 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fan-out, shared input ports, latency, graph construction, named ports, partitioned non-grid handling, trace order, Poolex dispatch, unmatched inputs, and tick scaling defects listed in the v0.3.0 design note.
+- `dispatch: :pool` could fail when Poolex stopped a worker that was already running another tile.
+- The README quick start and shortest-path examples gave wrong results.
 
-## [0.2.0] - 2025-05-03
+## [0.2.0] - 2026-05-03
 
 ### Added
 
@@ -125,11 +134,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - No sparse data support; every PE executes every tick
 - No semi-ring abstraction; MAC hard-codes arithmetic operations
 
-## [0.1.0] - 2025-05-01
+## [0.1.0] - 2026-05-01
 
 ### Added
 
-- `ExSystolic.Grid` -- rectangular coordinate geometry with neighbour lookups (north, south, east, west)
+- `ExSystolic.Grid` -- rectangular coordinate geometry with neighbor lookups (north, south, east, west)
 - `ExSystolic.Link` -- FIFO communication channels between PE ports with configurable capacity and latency
 - `ExSystolic.PE` -- behaviour for processing elements with `init/1` and `step/4` callbacks
 - `ExSystolic.PE.MAC` -- multiply-accumulate PE implementing the classic Kung-Leiserson systolic GEMM PE

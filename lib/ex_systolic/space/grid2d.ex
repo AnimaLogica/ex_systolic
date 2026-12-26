@@ -15,7 +15,7 @@ defmodule ExSystolic.Space.Grid2D do
   ## Port layout
 
   Every PE in a Grid2D has four directional ports: `:north`, `:south`,
-  `:east`, `:west`.  Boundary PEs have `nil` neighbours on their
+  `:east`, `:west`.  Boundary PEs have `nil` neighbors on their
   outward-facing ports.
 
   ## Link directions
@@ -67,9 +67,9 @@ defmodule ExSystolic.Space.Grid2D do
   def normalize(_), do: {:error, :invalid_coordinate}
 
   @doc """
-  Returns the neighbours of a coordinate within a grid of the given size.
+  Returns the neighbors of a coordinate within a grid of the given size.
 
-  Boundary positions return `nil` for out-of-bounds neighbours.
+  Boundary positions return `nil` for out-of-bounds neighbors.
 
   Coordinate system: `{row, col}` with row increasing southward and
   col increasing eastward.  This matches `ExSystolic.Grid`.
@@ -105,7 +105,7 @@ defmodule ExSystolic.Space.Grid2D do
 
   Always returns `[:north, :south, :east, :west]` regardless of
   position (boundary PEs still have the ports; they simply have no
-  neighbour connected on those ports).
+  neighbor connected on those ports).
 
   ## Examples
 

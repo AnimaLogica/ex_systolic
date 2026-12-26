@@ -2,6 +2,7 @@ defmodule ExSystolic.IncrementalTest do
   use ExUnit.Case, async: true
 
   alias ExSystolic.Incremental
+  alias ExSystolic.Incremental.Trace
   alias ExSystolic.PE.MAC
   alias ExSystolic.Space.Graph
 
@@ -80,6 +81,22 @@ defmodule ExSystolic.IncrementalTest do
 
     @impl true
     def update(state, %{in: events}, _ctx), do: {:ok, state ++ events, %{out: events}}
+  end
+
+  defmodule SilentPE do
+    # Keeps its events and passes none on.
+    @behaviour ExSystolic.IncrementalPE
+
+    @impl true
+    def init(_opts), do: []
+
+    @impl true
+    def ports do
+      [%{name: :in, dir: :in, kind: :events}, %{name: :out, dir: :out, kind: :events}]
+    end
+
+    @impl true
+    def update(state, %{in: events}, _ctx), do: {:ok, state ++ events, %{out: []}}
   end
 
   defmodule ConstPE do
@@ -180,9 +197,8 @@ defmodule ExSystolic.IncrementalTest do
     {:ok, engine, report} =
       Incremental.run_epoch(engine, %{epoch: 2, updates: [latest(:a, :in, 2, 4)]})
 
-    assert :a in report.evaluated
-    assert {:a, :out} in report.suppressed
-    refute :b in report.evaluated
+    assert report.evaluated == [:a]
+    assert report.suppressed == [{:a, :out}]
     {:ok, state} = Incremental.node_state(engine, :a)
     assert state.runs == 2
   end
@@ -207,7 +223,7 @@ defmodule ExSystolic.IncrementalTest do
     {:ok, engine, report} =
       Incremental.run_epoch(engine, %{epoch: 2, updates: [latest(:src, :in, 1, 1)]})
 
-    assert :dst in report.evaluated
+    assert report.evaluated == [:src, :dst]
     {:ok, outs} = Incremental.node_outputs(engine, :dst)
     assert outs.out == {1, [3]}
   end
@@ -233,6 +249,24 @@ defmodule ExSystolic.IncrementalTest do
     assert state == [200, 200]
   end
 
+  test "an events output of [] does not reach the next node" do
+    graph =
+      Graph.new()
+      |> Graph.add_node(:src)
+      |> Graph.add_node(:dst)
+      |> Graph.add_input(:src, :in)
+      |> Graph.connect({:src, :out}, {:dst, :in})
+
+    {:ok, engine} = Incremental.new(graph, %{src: SilentPE, dst: EchoEventsPE})
+
+    {:ok, engine, report} =
+      Incremental.run_epoch(engine, %{epoch: 1, updates: [event(:src, :in, 1, 200)]})
+
+    assert report.evaluated == [:src]
+    assert Incremental.node_state(engine, :src) == {:ok, [200]}
+    assert Incremental.node_state(engine, :dst) == {:ok, []}
+  end
+
   test "stale latest revisions and duplicate events are ignored" do
     {:ok, engine} = Incremental.new(chain(), %{a: HoldPE, b: HoldPE})
 
@@ -242,7 +276,7 @@ defmodule ExSystolic.IncrementalTest do
     {:ok, engine, report} =
       Incremental.run_epoch(engine, %{epoch: 2, updates: [latest(:a, :in, 2, 9)]})
 
-    assert report.ignored != []
+    assert report.ignored == [%{reason: :stale, node: :a, port: :in, revision: 2}]
     {:ok, outs} = Incremental.node_outputs(engine, :a)
     assert outs.out == 5
 
@@ -259,7 +293,7 @@ defmodule ExSystolic.IncrementalTest do
     {:ok, engine, report} =
       Incremental.run_epoch(engine, %{epoch: 2, updates: [event(:c, :events, 1, 2)]})
 
-    assert report.ignored != []
+    assert report.ignored == [%{reason: :duplicate, node: :c, port: :events, seq: 1}]
     {:ok, 2} = Incremental.node_state(engine, :c)
   end
 
@@ -314,7 +348,8 @@ defmodule ExSystolic.IncrementalTest do
         next
       end)
 
-    assert length(engine.trace.events) == 3
+    recorded = engine.trace |> Trace.events() |> Enum.map(&{&1.epoch, &1.node})
+    assert recorded == [{4, :b}, {5, :a}, {5, :b}]
   end
 
   test "bounded traces keep memory from growing with epoch count" do
@@ -332,8 +367,8 @@ defmodule ExSystolic.IncrementalTest do
     small = run.(8)
     large = run.(40)
 
-    assert length(small.trace.events) == 4
-    assert length(large.trace.events) == 4
+    assert length(Trace.events(small.trace)) == 4
+    assert length(Trace.events(large.trace)) == 4
 
     small_bytes = :erlang.external_size(small.trace)
     large_bytes = :erlang.external_size(large.trace)
@@ -366,7 +401,7 @@ defmodule ExSystolic.IncrementalTest do
 
     assert measurements.evaluated == 2
     assert measurements.skipped == 0
-    assert is_integer(measurements.duration)
+    assert measurements.duration > 0
     refute_receive {:telemetry, [:ex_systolic, :incremental, :epoch], _, %{epoch: 42_001}}
   end
 
@@ -391,7 +426,7 @@ defmodule ExSystolic.IncrementalTest do
 
     assert Incremental.node_outputs(replayed, :b) == Incremental.node_outputs(fresh, :b)
 
-    assert Incremental.Trace.logical_events(replayed.trace) ==
-             Incremental.Trace.logical_events(fresh.trace)
+    assert Trace.logical_events(replayed.trace) ==
+             Trace.logical_events(fresh.trace)
   end
 end

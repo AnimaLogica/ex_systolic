@@ -33,6 +33,7 @@ defmodule ExSystolic.Clock do
   """
 
   alias ExSystolic.Backend.{Interpreted, LinkOps, Partitioned}
+  alias ExSystolic.Space.Graph
   alias ExSystolic.Trace
 
   @doc """
@@ -47,6 +48,9 @@ defmodule ExSystolic.Clock do
   - `:backend` -- `:interpreted` (default) or `:partitioned`
   - `:tile_rows` -- rows per tile (partitioned only)
   - `:tile_cols` -- cols per tile (partitioned only)
+
+  Raises `ArgumentError` if the array uses `ExSystolic.Space.Graph` and a
+  node has no PE.
 
   ## Examples
 
@@ -66,7 +70,8 @@ defmodule ExSystolic.Clock do
     case backend do
       :interpreted ->
         ticks = Keyword.fetch!(opts, :ticks)
-        Enum.reduce(1..ticks//1, array, fn _, acc -> step(acc) end)
+        ensure_graph_pes!(array)
+        Enum.reduce(1..ticks//1, array, fn _, acc -> tick(acc) end)
 
       :partitioned ->
         Partitioned.run(array, opts)
@@ -102,6 +107,21 @@ defmodule ExSystolic.Clock do
   """
   @spec step(ExSystolic.Array.t()) :: ExSystolic.Array.t()
   def step(array) do
+    ensure_graph_pes!(array)
+    tick(array)
+  end
+
+  # A graph node without a PE would silently discard its inputs.
+  defp ensure_graph_pes!(%{space: {Graph, graph}, pes: pes}) do
+    with {:error, missing} <- Graph.validate_pes(graph, pes) do
+      nodes = Enum.map(missing, fn {:missing_pe, node} -> node end)
+      raise ArgumentError, "no PE assigned to graph nodes #{inspect(nodes)}"
+    end
+  end
+
+  defp ensure_graph_pes!(_array), do: :ok
+
+  defp tick(array) do
     %{
       pes: pes,
       links: links,
@@ -116,10 +136,7 @@ defmodule ExSystolic.Clock do
     {links_after_inject, remaining_streams} =
       LinkOps.inject_streams(links_advanced, input_streams)
 
-    input_ports =
-      links_after_inject
-      |> Enum.map(& &1.to)
-      |> Enum.uniq()
+    input_ports = Enum.map(links_after_inject, & &1.to)
 
     {inputs_map, drained_links} = LinkOps.drain_links(links_after_inject, input_ports)
 
@@ -128,14 +145,7 @@ defmodule ExSystolic.Clock do
 
     new_links = LinkOps.write_pe_outputs(drained_links, tick_outputs)
 
-    new_trace =
-      if trace_enabled do
-        events
-        |> Enum.sort_by(&{&1.tick, &1.coord})
-        |> Enum.reduce(trace, &Trace.record(&2, &1))
-      else
-        trace
-      end
+    new_trace = Enum.reduce(events, trace, &Trace.record(&2, &1))
 
     %{
       array

@@ -1,7 +1,7 @@
 defmodule ExSystolic.MixProject do
   use Mix.Project
 
-  @source_url "https://github.com/thanos/ex_systolic"
+  @source_url "https://github.com/AnimaLogica/ex_systolic"
   @version "0.3.0"
 
   def project do
@@ -12,7 +12,7 @@ defmodule ExSystolic.MixProject do
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       description:
-        "A BEAM-native systolic array simulator -- clocked spatial dataflow with explicit ticks, links, and processing elements.",
+        "Simulates systolic arrays and evaluates dataflow graphs incrementally, with deterministic results.",
       package: package(),
       docs: docs(),
       test_coverage: [
@@ -54,7 +54,7 @@ defmodule ExSystolic.MixProject do
       links: %{
         "GitHub" => @source_url,
         "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md",
-        "Coveralls" => "https://coveralls.io/github/thanos/ex_systolic"
+        "Coveralls" => "https://coveralls.io/github/AnimaLogica/ex_systolic"
       },
       files: ~w(lib mix.exs README.md LICENSE CHANGELOG.md .formatter.exs)
     ]
@@ -119,7 +119,7 @@ defmodule ExSystolic.MixProject do
           ExSystolic.Tile,
           ExSystolic.TilePartitioner
         ],
-        Examples: [ExSystolic.Examples.GEMM]
+        Examples: [ExSystolic.Examples.GEMM, ExSystolic.Examples.RunningTotal]
       ]
     ]
   end

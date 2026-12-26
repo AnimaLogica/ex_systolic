@@ -211,6 +211,62 @@ defmodule ExSystolic.ArrayTest do
       assert length(array.links) == expected
     end
 
+    test "uses all_links/1 of a space module that is not loaded yet" do
+      dir = Path.join(System.tmp_dir!(), "lazy_space_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+
+      # Outside releases, modules are loaded on first use.
+      source = """
+      defmodule ExSystolic.ArrayTest.LazySpace do
+        @behaviour ExSystolic.Space
+        def normalize(coord), do: {:ok, coord}
+        def neighbors(:a, _), do: %{out: :b}
+        def neighbors(_, _), do: %{}
+        def ports(_, _), do: [:in, :out]
+        def coords(_), do: [:a, :b]
+        def links(_, _), do: []
+        def all_links(_), do: [ExSystolic.Link.new({:a, :out}, {:b, :in})]
+      end
+      """
+
+      [{space, bytecode}] = Code.compile_string(source)
+      File.write!(Path.join(dir, "#{space}.beam"), bytecode)
+      :code.purge(space)
+      :code.delete(space)
+      Code.prepend_path(dir)
+
+      on_exit(fn ->
+        Code.delete_path(dir)
+        File.rm_rf!(dir)
+      end)
+
+      refute :code.is_loaded(space)
+
+      array = Array.new(space: {space, []}) |> Array.materialize_links()
+      assert Enum.map(array.links, &{&1.from, &1.to}) == [{{:a, :out}, {:b, :in}}]
+    end
+
+    test "a space with other ports must implement all_links/1" do
+      defmodule NoAllLinksSpace do
+        @behaviour ExSystolic.Space
+        @impl true
+        def normalize(coord), do: {:ok, coord}
+        @impl true
+        def neighbors(:a, _opts), do: %{out: :b}
+        def neighbors(:b, _opts), do: %{out: nil}
+        @impl true
+        def ports(_coord, _opts), do: [:in, :out]
+        @impl true
+        def coords(_opts), do: [:a, :b]
+        @impl true
+        def links(_opts, _direction), do: []
+      end
+
+      assert_raise ArgumentError, ~r/:out leads to; implement all_links\/1 in .*NoAllLinks/, fn ->
+        Array.new(space: {NoAllLinksSpace, []}) |> Array.materialize_links()
+      end
+    end
+
     test "materialize_links creates only internal links (no boundary)" do
       array =
         Array.new(rows: 2, cols: 3)
@@ -262,7 +318,7 @@ defmodule ExSystolic.ArrayTest do
           r < 0 or c < 0
         end)
 
-      assert boundary != []
+      assert Enum.map(boundary, & &1.to) == [{{0, 0}, :west}, {{1, 0}, :west}]
     end
 
     test "connect :north_to_south with custom space" do
@@ -271,7 +327,12 @@ defmodule ExSystolic.ArrayTest do
         |> Array.fill(MAC)
         |> Array.connect(:north_to_south)
 
-      assert array.links != []
+      assert Enum.map(array.links, & &1.to) == [
+               {{0, 0}, :north},
+               {{0, 1}, :north},
+               {{1, 0}, :north},
+               {{1, 1}, :north}
+             ]
     end
 
     test "materialize_links with custom space" do

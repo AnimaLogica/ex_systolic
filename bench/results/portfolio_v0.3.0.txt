@@ -1,6 +1,3 @@
-==> ex_systolic
-Compiling 3 files (.ex)
-Generated ex_systolic app
 Operating System: macOS
 CPU Information: Apple M1 Max
 Number of Available Cores: 10
@@ -10,44 +7,100 @@ Erlang 28.3.1
 JIT enabled: true
 
 Benchmark suite executing with the following configuration:
-warmup: 1 s
+warmup: 500 ms
 time: 2 s
-memory time: 500 ms
+memory time: 300 ms
 reduction time: 0 ns
 parallel: 1
-inputs: none specified
-Estimated total run time: 17 s 500 ms
+inputs: 1 trade each, 100 trades each
+Estimated total run time: 44 s 800 ms
 Excluding outliers: false
 
-Benchmarking full_reprice_incremental ...
-Benchmarking many_prices_incremental ...
-Benchmarking one_price_full ...
-Benchmarking one_price_incremental ...
-Benchmarking one_trade_incremental ...
+Benchmarking all_prices_full with input 1 trade each ...
+Benchmarking all_prices_full with input 100 trades each ...
+Benchmarking all_prices_incremental with input 1 trade each ...
+Benchmarking all_prices_incremental with input 100 trades each ...
+Benchmarking one_price_full with input 1 trade each ...
+Benchmarking one_price_full with input 100 trades each ...
+Benchmarking one_price_incremental with input 1 trade each ...
+Benchmarking one_price_incremental with input 100 trades each ...
+Benchmarking one_trade_full with input 1 trade each ...
+Benchmarking one_trade_full with input 100 trades each ...
+Benchmarking one_trade_incremental with input 1 trade each ...
+Benchmarking one_trade_incremental with input 100 trades each ...
+Benchmarking ten_prices_full with input 1 trade each ...
+Benchmarking ten_prices_full with input 100 trades each ...
+Benchmarking ten_prices_incremental with input 1 trade each ...
+Benchmarking ten_prices_incremental with input 100 trades each ...
 Calculating statistics...
 Formatting results...
 
-Name                               ips        average  deviation         median         99th %
-one_price_full                 23.87 K       41.89 μs    ±91.39%       40.79 μs       58.76 μs
-one_price_incremental          17.14 K       58.35 μs    ±11.10%       57.33 μs       88.35 μs
-one_trade_incremental          13.19 K       75.83 μs    ±72.23%       72.38 μs      121.90 μs
-many_prices_incremental         5.12 K      195.44 μs    ±21.68%      187.63 μs      335.09 μs
-full_reprice_incremental        1.51 K      661.37 μs    ±75.02%      605.38 μs     1450.81 μs
+##### With input 1 trade each #####
+Name                             ips        average  deviation         median         99th %
+one_price_incremental        61.09 K       16.37 μs    ±22.27%       15.96 μs       21.25 μs
+one_trade_incremental        41.43 K       24.14 μs    ±66.71%       22.75 μs       52.88 μs
+ten_prices_full              19.22 K       52.03 μs    ±13.11%       51.08 μs       78.77 μs
+one_trade_full               18.66 K       53.58 μs    ±78.57%       51.96 μs       83.92 μs
+all_prices_full              18.25 K       54.80 μs   ±213.60%       52.29 μs       79.08 μs
+one_price_full               17.02 K       58.74 μs   ±148.76%       52.25 μs      168.08 μs
+ten_prices_incremental       16.30 K       61.36 μs   ±124.14%       56.71 μs      128.42 μs
+all_prices_incremental        7.36 K      135.88 μs    ±84.02%      129.54 μs      214.39 μs
 
-Comparison: 
-one_price_full                 23.87 K
-one_price_incremental          17.14 K - 1.39x slower +16.46 μs
-one_trade_incremental          13.19 K - 1.81x slower +33.93 μs
-many_prices_incremental         5.12 K - 4.67x slower +153.55 μs
-full_reprice_incremental        1.51 K - 15.79x slower +619.47 μs
+Comparison:
+one_price_incremental        61.09 K
+one_trade_incremental        41.43 K - 1.47x slower +7.77 μs
+ten_prices_full              19.22 K - 3.18x slower +35.66 μs
+one_trade_full               18.66 K - 3.27x slower +37.21 μs
+all_prices_full              18.25 K - 3.35x slower +38.43 μs
+one_price_full               17.02 K - 3.59x slower +42.37 μs
+ten_prices_incremental       16.30 K - 3.75x slower +44.99 μs
+all_prices_incremental        7.36 K - 8.30x slower +119.51 μs
 
 Memory usage statistics:
 
-Name                        Memory usage
-one_price_full                  58.82 KB
-one_price_incremental           59.77 KB - 1.02x memory usage +0.95 KB
-one_trade_incremental           72.77 KB - 1.24x memory usage +13.95 KB
-many_prices_incremental        169.33 KB - 2.88x memory usage +110.51 KB
-full_reprice_incremental       495.88 KB - 8.43x memory usage +437.05 KB
+Name                      Memory usage
+one_price_incremental         23.67 KB
+one_trade_incremental         35.23 KB - 1.49x memory usage +11.56 KB
+ten_prices_full               67.69 KB - 2.86x memory usage +44.02 KB
+one_trade_full                68.18 KB - 2.88x memory usage +44.51 KB
+all_prices_full               69.09 KB - 2.92x memory usage +45.42 KB
+one_price_full                66.58 KB - 2.81x memory usage +42.91 KB
+ten_prices_incremental       100.80 KB - 4.26x memory usage +77.13 KB
+all_prices_incremental       237.65 KB - 10.04x memory usage +213.98 KB
+
+**All measurements for memory usage were the same**
+
+##### With input 100 trades each #####
+Name                             ips        average  deviation         median         99th %
+one_price_incremental        55.04 K      0.0182 ms   ±163.29%      0.0175 ms      0.0248 ms
+one_trade_incremental        38.47 K      0.0260 ms   ±264.66%      0.0244 ms      0.0532 ms
+ten_prices_incremental       17.17 K      0.0582 ms    ±63.85%      0.0561 ms       0.101 ms
+all_prices_incremental        7.69 K       0.130 ms   ±158.82%       0.125 ms       0.183 ms
+ten_prices_full               0.50 K        1.99 ms     ±2.73%        1.99 ms        2.16 ms
+one_trade_full                0.49 K        2.03 ms    ±17.84%        2.00 ms        2.83 ms
+one_price_full                0.48 K        2.10 ms    ±20.57%        2.02 ms        3.28 ms
+all_prices_full               0.46 K        2.19 ms   ±153.46%        1.99 ms        3.93 ms
+
+Comparison:
+one_price_incremental        55.04 K
+one_trade_incremental        38.47 K - 1.43x slower +0.00783 ms
+ten_prices_incremental       17.17 K - 3.20x slower +0.0401 ms
+all_prices_incremental        7.69 K - 7.15x slower +0.112 ms
+ten_prices_full               0.50 K - 109.33x slower +1.97 ms
+one_trade_full                0.49 K - 111.54x slower +2.01 ms
+one_price_full                0.48 K - 115.74x slower +2.08 ms
+all_prices_full               0.46 K - 120.78x slower +2.18 ms
+
+Memory usage statistics:
+
+Name                      Memory usage
+one_price_incremental        0.0260 MB
+one_trade_incremental        0.0378 MB - 1.46x memory usage +0.0118 MB
+ten_prices_incremental       0.1000 MB - 3.85x memory usage +0.0740 MB
+all_prices_incremental         0.23 MB - 8.96x memory usage +0.21 MB
+ten_prices_full                2.90 MB - 111.80x memory usage +2.88 MB
+one_trade_full                 2.91 MB - 111.94x memory usage +2.88 MB
+one_price_full                 2.90 MB - 111.85x memory usage +2.88 MB
+all_prices_full                2.90 MB - 111.74x memory usage +2.88 MB
 
 **All measurements for memory usage were the same**

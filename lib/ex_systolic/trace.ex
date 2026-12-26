@@ -20,8 +20,8 @@ defmodule ExSystolic.Trace do
 
   ## Use cases
 
-  - Debugging PE behaviour
-  - Visualising data flow (e.g. in a livebook)
+  - Debugging PE behavior
+  - Visualizing data flow (e.g. in a livebook)
   - Regression testing (compare traces across runs)
   """
 

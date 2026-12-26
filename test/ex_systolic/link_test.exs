@@ -156,7 +156,7 @@ defmodule ExSystolic.LinkTest do
   end
 
   describe "determinism" do
-    test "identical links produce identical behaviour" do
+    test "identical links produce identical behavior" do
       link1 = Link.new({{0, 0}, :east}, {{1, 0}, :west})
       link2 = Link.new({{0, 0}, :east}, {{1, 0}, :west})
 

@@ -1,8 +1,22 @@
 defmodule ExSystolic.Examples.Finance.PE.Position do
-  @moduledoc false
+  @moduledoc """
+  Keeps the position of one instrument.  It is the only node that holds
+  quantity and cost.
+
+  Option: `:multiplier`, default 1.
+
+  | Port | Direction | Kind | Value |
+  | --- | --- | --- | --- |
+  | `:trades` | in | events | See `Position.apply_trade/2` |
+  | `:settlements` | in | events | From `Lifecycle` |
+  | `:holding` | out | latest | `:quantity`, `:multiplier` and `:settled?` |
+  | `:cost_basis`, `:proceeds`, `:cost_released` | out | latest | Money |
+
+  Any error of `ExSystolic.Examples.Finance.Position` abandons the epoch.
+  """
   @behaviour ExSystolic.IncrementalPE
 
-  alias ExSystolic.Examples.Finance.Position
+  alias ExSystolic.Examples.Finance.{Money, Position}
 
   @impl true
   def init(opts), do: Position.new(opts)
@@ -21,10 +35,7 @@ defmodule ExSystolic.Examples.Finance.PE.Position do
 
   @impl true
   def update(state, inputs, _ctx) do
-    trades = Map.get(inputs, :trades, [])
-    settlements = Map.get(inputs, :settlements, [])
-
-    case Position.apply_events(state, trades, settlements) do
+    case Position.apply_events(state, inputs.trades, inputs.settlements) do
       {:ok, next} ->
         {:ok, next,
          %{
@@ -44,18 +55,32 @@ defmodule ExSystolic.Examples.Finance.PE.Position do
   end
 
   @impl true
-  def compare(:holding, a, b), do: a == b
-  def compare(_port, a, b), do: ExSystolic.Examples.Finance.Money.eq?(a, b)
+  def compare(:holding, a, b) do
+    a.settled? == b.settled? and Money.eq?(a.quantity, b.quantity) and
+      Money.eq?(a.multiplier, b.multiplier)
+  end
+
+  def compare(_port, a, b), do: Money.eq?(a, b)
 end
 
 defmodule ExSystolic.Examples.Finance.PE.Lifecycle do
-  @moduledoc false
+  @moduledoc """
+  Turns expiries of one option into settlements.
+
+  Option: `:strike`, required.  It is also the state.
+
+  | Port | Direction | Kind | Value |
+  | --- | --- | --- | --- |
+  | `:expiry` | in | events | `:settlement_price` and an optional `:id` |
+  | `:settlements` | out | events | See `Lifecycle.settle/2` |
+  """
   @behaviour ExSystolic.IncrementalPE
 
   alias ExSystolic.Examples.Finance.Lifecycle
 
+  # The state is the strike.
   @impl true
-  def init(_opts), do: nil
+  def init(opts), do: Keyword.fetch!(opts, :strike)
 
   @impl true
   def ports do
@@ -66,25 +91,28 @@ defmodule ExSystolic.Examples.Finance.PE.Lifecycle do
   end
 
   @impl true
-  def update(_state, %{expiry: events}, _ctx) do
-    Enum.reduce_while(events, {:ok, []}, fn event, {:ok, acc} ->
-      case Lifecycle.settle(event) do
-        {:ok, settlement} -> {:cont, {:ok, acc ++ [settlement]}}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
-    |> case do
-      {:ok, settlements} -> {:ok, nil, %{settlements: settlements}}
-      {:error, reason} -> {:error, reason}
+  def update(strike, %{expiry: events}, _ctx) do
+    results = Enum.map(events, &Lifecycle.settle(&1, strike))
+
+    with nil <- Enum.find(results, &match?({:error, _reason}, &1)) do
+      {:ok, strike, %{settlements: Enum.map(results, fn {:ok, settlement} -> settlement end)}}
     end
   end
 end
 
 defmodule ExSystolic.Examples.Finance.PE.Valuation do
-  @moduledoc false
+  @moduledoc """
+  Values the holding of one instrument.
+
+  | Port | Direction | Kind | Value |
+  | --- | --- | --- | --- |
+  | `:holding` | in | latest | From `Position` |
+  | `:price` | in | latest, optional | Money for one share |
+  | `:market_value` | out | latest | Money or `:unpriced` |
+  """
   @behaviour ExSystolic.IncrementalPE
 
-  alias ExSystolic.Examples.Finance.Valuation
+  alias ExSystolic.Examples.Finance.{Money, Valuation}
 
   @impl true
   def init(_opts), do: nil
@@ -100,19 +128,26 @@ defmodule ExSystolic.Examples.Finance.PE.Valuation do
 
   @impl true
   def update(_state, inputs, _ctx) do
-    value = Valuation.market_value(Map.get(inputs, :holding), Map.get(inputs, :price))
+    value = Valuation.market_value(inputs.holding, Map.get(inputs, :price))
     {:ok, value, %{market_value: value}}
   end
 
   @impl true
-  def compare(_port, a, b), do: ExSystolic.Examples.Finance.Money.eq?(a, b)
+  def compare(_port, a, b), do: Money.eq?(a, b)
 end
 
 defmodule ExSystolic.Examples.Finance.PE.Realized do
-  @moduledoc false
+  @moduledoc """
+  Calculates realized P&L for one instrument.
+
+  | Port | Direction | Kind | Value |
+  | --- | --- | --- | --- |
+  | `:proceeds`, `:cost_released` | in | latest | Money, from `Position` |
+  | `:realized` | out | latest | Money |
+  """
   @behaviour ExSystolic.IncrementalPE
 
-  alias ExSystolic.Examples.Finance.PnL
+  alias ExSystolic.Examples.Finance.{Money, PnL}
 
   @impl true
   def init(_opts), do: nil
@@ -133,14 +168,22 @@ defmodule ExSystolic.Examples.Finance.PE.Realized do
   end
 
   @impl true
-  def compare(_port, a, b), do: ExSystolic.Examples.Finance.Money.eq?(a, b)
+  def compare(_port, a, b), do: Money.eq?(a, b)
 end
 
 defmodule ExSystolic.Examples.Finance.PE.Unrealized do
-  @moduledoc false
+  @moduledoc """
+  Calculates unrealized P&L for one instrument.
+
+  | Port | Direction | Kind | Value |
+  | --- | --- | --- | --- |
+  | `:cost_basis` | in | latest | Money, from `Position` |
+  | `:market_value` | in | latest | Money or `:unpriced` |
+  | `:unrealized` | out | latest | Money or `:unpriced` |
+  """
   @behaviour ExSystolic.IncrementalPE
 
-  alias ExSystolic.Examples.Finance.PnL
+  alias ExSystolic.Examples.Finance.{Money, PnL}
 
   @impl true
   def init(_opts), do: nil
@@ -161,14 +204,29 @@ defmodule ExSystolic.Examples.Finance.PE.Unrealized do
   end
 
   @impl true
-  def compare(_port, a, b), do: ExSystolic.Examples.Finance.Money.eq?(a, b)
+  def compare(_port, a, b), do: Money.eq?(a, b)
 end
 
 defmodule ExSystolic.Examples.Finance.PE.Portfolio do
-  @moduledoc false
+  @moduledoc """
+  Adds up P&L over every instrument.
+
+  Option: `:instruments`, the list of instrument IDs, required.
+
+  | Port | Direction | Kind | Value |
+  | --- | --- | --- | --- |
+  | `{:realized, id}` | in | latest, optional | Money |
+  | `{:unrealized, id}` | in | latest, optional | Money or `:unpriced` |
+  | `:realized` | out | latest | Money |
+  | `:unrealized`, `:total` | out | latest | Money or `:incomplete` |
+  | `:unpriced` | out | latest | List of instrument IDs |
+
+  The inputs are optional because an instrument that has never traded sends
+  nothing.  It counts as 0.
+  """
   @behaviour ExSystolic.IncrementalPE
 
-  alias ExSystolic.Examples.Finance.PnL
+  alias ExSystolic.Examples.Finance.{Money, PnL}
 
   @impl true
   def init(opts), do: Keyword.fetch!(opts, :instruments)
@@ -198,7 +256,8 @@ defmodule ExSystolic.Examples.Finance.PE.Portfolio do
   def update(instruments, inputs, _ctx) do
     rows =
       Enum.map(instruments, fn id ->
-        {id, Map.get(inputs, {:realized, id}), Map.get(inputs, {:unrealized, id})}
+        {id, Map.get(inputs, {:realized, id}, Money.zero()),
+         Map.get(inputs, {:unrealized, id}, Money.zero())}
       end)
 
     result = PnL.aggregate(rows)
@@ -206,5 +265,5 @@ defmodule ExSystolic.Examples.Finance.PE.Portfolio do
   end
 
   @impl true
-  def compare(_port, a, b), do: ExSystolic.Examples.Finance.Money.eq?(a, b)
+  def compare(_port, a, b), do: Money.eq?(a, b)
 end

@@ -173,7 +173,7 @@ defmodule ExSystolic.Backend.PartitionedTest do
 
       result = Partitioned.run(array, ticks: 1)
       remaining = result.input_streams[{{0, 0}, :west}]
-      assert remaining != []
+      assert remaining == Enum.to_list(2..20)
     end
 
     test "step with trace enabled records events" do
@@ -187,7 +187,8 @@ defmodule ExSystolic.Backend.PartitionedTest do
         |> Array.trace(true)
 
       result = Partitioned.step(array)
-      assert result.trace.events != []
+      assert [event] = result.trace.events
+      assert {event.tick, event.coord, event.state_after} == {0, {0, 0}, 12}
     end
 
     test "step with trace disabled has no events" do
@@ -241,7 +242,51 @@ defmodule ExSystolic.Backend.PartitionedTest do
 
       result = Partitioned.step(pre_filled)
       remaining = result.input_streams[{{0, 0}, :west}]
-      assert remaining != []
+      assert remaining == [100, 101]
+    end
+  end
+
+  describe "concurrent dispatch" do
+    defmodule RendezvousPE do
+      @moduledoc false
+      # Deliberately impure, which real PEs must not be.  It shows whether two
+      # tiles run at the same time.
+      @behaviour ExSystolic.PE
+
+      @impl true
+      def init(opts), do: Keyword.fetch!(opts, :test)
+
+      @impl true
+      def step(test, _inputs, _tick, %{coord: coord}) do
+        send(test, {:started, coord, self()})
+
+        receive do
+          :continue -> {test, %{}}
+        after
+          5_000 -> exit(:not_released)
+        end
+      end
+    end
+
+    # Each PE waits until the test has seen both start.  If tiles ran one at a
+    # time, the second would never start and the test would time out.
+    @tag skip: System.schedulers_online() < 2 && "needs two schedulers"
+    test "two tiles are in progress at the same time" do
+      for dispatch <- [:tasks, :pool] do
+        array =
+          Array.new(rows: 1, cols: 2)
+          |> Array.fill(RendezvousPE, Map.new([{0, 0}, {0, 1}], &{&1, [test: self()]}))
+
+        run =
+          Task.async(fn -> Partitioned.run(array, ticks: 1, tile_cols: 1, dispatch: dispatch) end)
+
+        assert_receive {:started, {0, 0}, left}, 2_000
+        assert_receive {:started, {0, 1}, right}, 2_000
+        assert left != right
+
+        Enum.each([left, right], &send(&1, :continue))
+        assert Task.await(run).tick == 1
+      end
     end
   end
 
@@ -273,7 +318,7 @@ defmodule ExSystolic.Backend.PartitionedTest do
       assert interpreted == partitioned
     end
 
-    test "pool dispatch runs multiple tiles concurrently and matches interpreted" do
+    test "pool dispatch with several tiles matches interpreted" do
       a = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]
       b = [[1, 0, 0, 1], [0, 1, 1, 0], [1, 1, 0, 0], [0, 0, 1, 1]]
 

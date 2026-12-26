@@ -21,7 +21,7 @@ defmodule ExSystolic.GridTest do
     end
   end
 
-  describe "neighbour lookups" do
+  describe "neighbor lookups" do
     setup do
       {:ok, grid: Grid.rect(rows: 3, cols: 3)}
     end

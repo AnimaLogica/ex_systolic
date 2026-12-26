@@ -1,15 +1,14 @@
 defmodule ExSystolic do
   @moduledoc """
-  A BEAM-native systolic array simulator.
+  Simulates systolic arrays.
 
-  ex_systolic is a **clocked spatial dataflow simulator**: explicit time
-  (ticks), explicit data movement (links), and local processing elements
-  (PEs). Data pulses through a grid of simple processors in a regular
-  rhythm, like blood through a heart.
+  Data moves between small processing elements (PEs) over links, one
+  clock tick at a time.  The same inputs always give the same result.
 
-  Clocked grids remain the core model. v0.3.0 also evaluates directed
-  acyclic graphs incrementally. This is not a spreadsheet engine, a
-  reactive workflow system, or a general DAG orchestrator.
+  - `ExSystolic.Array` and `ExSystolic.Clock` run a clocked array.  The
+    PEs form a grid or a directed acyclic graph.
+  - `ExSystolic.Incremental` updates a graph incrementally: only the nodes
+    affected by a change are evaluated again.
 
   ## Architecture
 
@@ -26,9 +25,10 @@ defmodule ExSystolic do
       │ Events  │           │ driver  │          │ (FIFOs) │  │  map    │
       └─────────┘           └─────────┘          └─────────┘  └─────────┘
 
-  All backends (interpreted, partitioned) execute the same six-step
-  sequence.  The partitioned backend parallelises step 3 (EXECUTE)
-  across tiles but preserves determinism via the BSP barrier.
+  Each tick starts with ADVANCE, which reduces the remaining delay of
+  values in flight.  All backends (interpreted, partitioned) execute the
+  same seven-step sequence.  The partitioned backend parallelizes step 4
+  (EXECUTE) across tiles but preserves determinism via the BSP barrier.
 
   ## Tutorial & Examples
 
@@ -56,7 +56,7 @@ defmodule ExSystolic do
   |--------|------|
   | `ExSystolic` | Top-level entry point and version |
   | `ExSystolic.Application` | Supervision tree (TaskSupervisor, Poolex pool) |
-  | `ExSystolic.Grid` | Coordinate geometry and neighbour lookups |
+  | `ExSystolic.Grid` | Coordinate geometry and neighbor lookups |
   | `ExSystolic.Space` | Pluggable space / topology behaviour |
   | `ExSystolic.Space.Grid2D` | Default 2D rectangular space implementation |
   | `ExSystolic.Space.Graph` | Directed acyclic graph topology |
@@ -76,6 +76,7 @@ defmodule ExSystolic do
   | `ExSystolic.Tile` | Tile data structure for partitioned execution |
   | `ExSystolic.TilePartitioner` | Splits array into rectangular tiles |
   | `ExSystolic.Examples.GEMM` | General matrix multiply |
+  | `ExSystolic.Examples.RunningTotal` | Example incremental PE |
   """
 
   @doc """
