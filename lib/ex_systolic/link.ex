@@ -29,7 +29,7 @@ defmodule ExSystolic.Link do
 
   Links are purely functional data structures.  Every operation returns a
   new link struct; nothing is mutated.  Two links with identical fields
-  always produce identical behaviour, which makes execution fully
+  always produce identical behavior, which makes execution fully
   deterministic.
   """
 

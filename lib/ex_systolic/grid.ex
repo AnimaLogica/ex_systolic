@@ -1,6 +1,6 @@
 defmodule ExSystolic.Grid do
   @moduledoc """
-  A rectangular coordinate grid that provides neighbour lookups.
+  A rectangular coordinate grid that provides neighbor lookups.
 
   The grid is the spatial substrate on which processing elements are
   placed.  It knows nothing about PEs or data -- it is pure geometry.
@@ -14,7 +14,7 @@ defmodule ExSystolic.Grid do
   ## Why a separate module?
 
   Separating geometry from computation keeps the `Array` module focused on
-  PE orchestration and makes neighbour logic independently testable.
+  PE orchestration and makes neighbor logic independently testable.
   """
 
   @type coord :: {non_neg_integer(), non_neg_integer()}
@@ -52,7 +52,7 @@ defmodule ExSystolic.Grid do
   end
 
   @doc """
-  Returns the neighbour to the north (row - 1, same col) or `:none`.
+  Returns the neighbor to the north (row - 1, same col) or `:none`.
 
   ## Examples
 
@@ -68,7 +68,7 @@ defmodule ExSystolic.Grid do
   def north(%__MODULE__{}, {row, col}), do: {row - 1, col}
 
   @doc """
-  Returns the neighbour to the south (row + 1, same col) or `:none`.
+  Returns the neighbor to the south (row + 1, same col) or `:none`.
 
   ## Examples
 
@@ -84,7 +84,7 @@ defmodule ExSystolic.Grid do
   def south(%__MODULE__{}, {row, col}), do: {row + 1, col}
 
   @doc """
-  Returns the neighbour to the east (same row, col + 1) or `:none`.
+  Returns the neighbor to the east (same row, col + 1) or `:none`.
 
   ## Examples
 
@@ -100,7 +100,7 @@ defmodule ExSystolic.Grid do
   def east(%__MODULE__{}, {row, col}), do: {row, col + 1}
 
   @doc """
-  Returns the neighbour to the west (same row, col - 1) or `:none`.
+  Returns the neighbor to the west (same row, col - 1) or `:none`.
 
   ## Examples
 

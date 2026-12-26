@@ -7,8 +7,8 @@ defmodule ExSystolic.PE.MAC do
       inputs:  west => a, north => b
       outputs: east => a, south => b, result => acc
 
-  The MAC PE receives a value from its west neighbour and a value from
-  its north neighbour, multiplies them, adds the product to an
+  The MAC PE receives a value from its west neighbor and a value from
+  its north neighbor, multiplies them, adds the product to an
   accumulator, and forwards both input values unchanged to the east and
   south respectively.
 

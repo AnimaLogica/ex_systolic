@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration notes
 
-- If a v0.2.0 program relied on silent fan-out loss, shared input ports, ignored latency, dropped unmatched inputs, or unsorted partitioned traces, update it to the behaviours above.
+- If a v0.2.0 program relied on silent fan-out loss, shared input ports, ignored latency, dropped unmatched inputs, or unsorted partitioned traces, update it to the behaviors above.
 - Grid and GEMM numeric results are unchanged.
 - Incremental graphs accept only latency-1 edges. Clocked graphs may use latency greater than 1.
 - Partitioned graph execution is deferred to v0.4.0.
@@ -138,7 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `ExSystolic.Grid` -- rectangular coordinate geometry with neighbour lookups (north, south, east, west)
+- `ExSystolic.Grid` -- rectangular coordinate geometry with neighbor lookups (north, south, east, west)
 - `ExSystolic.Link` -- FIFO communication channels between PE ports with configurable capacity and latency
 - `ExSystolic.PE` -- behaviour for processing elements with `init/1` and `step/4` callbacks
 - `ExSystolic.PE.MAC` -- multiply-accumulate PE implementing the classic Kung-Leiserson systolic GEMM PE

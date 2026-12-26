@@ -18,9 +18,9 @@ operation is the same everywhere.
 ### Tick semantics
 
 Every tick, each PE:
-1. Reads its inputs (from neighbour links)
+1. Reads its inputs (from neighbor links)
 2. Computes a pure function of state + inputs
-3. Writes outputs (to neighbour links)
+3. Writes outputs (to neighbor links)
 
 The clock enforces a strict read-before-write order across the entire
 array. This means no PE ever reads data produced in the same tick.
@@ -34,11 +34,11 @@ A PE is a state machine with a fixed interface:
 
 This is deliberately minimal. The PE does not know:
 - Where it is in the array (context provides `coord` but PE may ignore it)
-- What its neighbours are doing
+- What its neighbors are doing
 - What other PEs exist
 
 This locality is what makes systolic arrays scale: adding more PEs
-does not change any individual PE's behaviour.
+does not change any individual PE's behavior.
 
 ### The MAC PE
 
@@ -77,7 +77,7 @@ again.
 
 ## Grid
 
-The grid provides coordinate geometry: neighbour lookups (north, south,
+The grid provides coordinate geometry: neighbor lookups (north, south,
 east, west), coordinate enumeration, and boundary checks. It is pure
 geometry with no knowledge of PEs or data.
 

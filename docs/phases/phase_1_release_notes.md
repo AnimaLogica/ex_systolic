@@ -10,7 +10,7 @@ full tick semantics, traceable execution, and a working GEMM example.
 
 ### Added
 
-- `ExSystolic.Grid` -- rectangular coordinate geometry with neighbour
+- `ExSystolic.Grid` -- rectangular coordinate geometry with neighbor
   lookups (north, south, east, west)
 - `ExSystolic.Link` -- FIFO communication channels between PE ports
   with configurable capacity and latency

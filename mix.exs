@@ -12,7 +12,7 @@ defmodule ExSystolic.MixProject do
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       description:
-        "A BEAM-native systolic array simulator -- clocked spatial dataflow with explicit ticks, links, and processing elements.",
+        "Simulates systolic arrays and evaluates dataflow graphs incrementally, with deterministic results.",
       package: package(),
       docs: docs(),
       test_coverage: [

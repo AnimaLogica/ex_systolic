@@ -1,6 +1,6 @@
 # ExSystolic
 
-A BEAM-native systolic array simulator -- a **clocked spatial dataflow simulator** with explicit time (ticks), explicit data movement (links), and local processing elements (PEs).
+ExSystolic simulates systolic arrays in Elixir. Data moves between small processing elements (PEs) over links, one clock tick at a time, and the same inputs always give the same result.
 
 [![CI](https://github.com/AnimaLogica/ex_systolic/actions/workflows/ci.yml/badge.svg)](https://github.com/AnimaLogica/ex_systolic/actions/workflows/ci.yml)
 [![Module Version](https://img.shields.io/hexpm/v/ex_systolic.svg)](https://hex.pm/packages/ex_systolic)
@@ -11,7 +11,13 @@ A BEAM-native systolic array simulator -- a **clocked spatial dataflow simulator
 [![Last Updated](https://img.shields.io/github/last-commit/AnimaLogica/ex_systolic.svg)](https://github.com/AnimaLogica/ex_systolic/commits/main)
 [![Elixir](https://img.shields.io/badge/elixir-~%3E%201.18-purple.svg)](https://elixir-lang.org)
 
-This is a systolic array: data pulses through local processors in a regular rhythm, like blood through a heart. v0.3.0 also supports deterministic incremental evaluation of directed acyclic graphs. It is not a spreadsheet engine, a reactive workflow system, or a general DAG orchestrator.
+Use it to:
+
+- **Run a clocked array.** Connect PEs in a grid or a directed acyclic graph, stream data in, and read the results. Tiles of a grid can run in parallel.
+- **Update a graph incrementally.** Send new values or events, and only the affected nodes are evaluated again.
+- **See every step.** A trace records each PE evaluation, with its state before and after.
+
+It is a library for computation, not a spreadsheet engine, a reactive workflow system or a general DAG orchestrator.
 
 The executable finance notebook is [`notebooks/positions_and_pnl.livemd`](notebooks/positions_and_pnl.livemd). It runs from a clone of this repository.
 
@@ -24,7 +30,7 @@ The executable finance notebook is [`notebooks/positions_and_pnl.livemd`](notebo
 
 A **systolic array** is a grid of processing elements (PEs) connected by communication channels called **links**. The name comes from the analogy with a heartbeat: data pulses through the array one **tick** at a time, in a regular, predictable rhythm.
 
-Every PE executes the same simple operation every tick. Data arrives from neighbours, is processed, and is forwarded onward. There is no global state, no shared memory, and no coordination beyond the clock.
+Every PE executes the same simple operation every tick. Data arrives from neighbors, is processed, and is forwarded onward. There is no global state, no shared memory, and no coordination beyond the clock.
 
 This makes systolic arrays:
 
@@ -40,9 +46,9 @@ Many algorithms decompose into a repetitive local operation applied across a spa
 
 Every tick, each PE:
 
-1. **Reads** its inputs (from neighbour links, produced by the previous tick)
+1. **Reads** its inputs (from neighbor links, produced by the previous tick)
 2. **Computes** a pure function of its state + inputs
-3. **Writes** outputs (to neighbour links, consumed by the next tick)
+3. **Writes** outputs (to neighbor links, consumed by the next tick)
 
 The clock enforces a strict read-before-write order across the entire array. No PE ever reads data produced in the same tick. This is the fundamental correctness guarantee.
 
@@ -221,8 +227,8 @@ accounts =
 ## Phase 1.5: Pluggable Space / Topology
 
 By default, arrays live on a 2D rectangular grid implemented by
-`ExSystolic.Space.Grid2D`.  This behaviour is pluggable: you can supply a
-custom space module that defines the coordinate system and neighbour
+`ExSystolic.Space.Grid2D`.  The space is pluggable: you can supply a
+custom space module that defines the coordinate system and neighbor
 relationships.
 
 The two equivalent ways to construct a 3x3 array are:
@@ -342,7 +348,7 @@ array =
 result = Clock.run(array, ticks: image_width + 3)
 ```
 
-This pattern -- streaming data through PEs that each hold part of a kernel -- generalises to any sliding-window computation: blurring, sharpening, gradient computation, and even 1D convolutions in sequence models.
+This pattern -- streaming data through PEs that each hold part of a kernel -- generalizes to any sliding-window computation: blurring, sharpening, gradient computation, and even 1D convolutions in sequence models.
 
 ---
 
@@ -448,7 +454,7 @@ Each PE is a pure state machine. Each link is a FIFO buffer. The clock drives ex
 |--------|------|
 | `ExSystolic` | Top-level entry point and version |
 | `ExSystolic.Application` | Supervision tree (TaskSupervisor, Poolex pool) |
-| `ExSystolic.Grid` | Coordinate geometry and neighbour lookups |
+| `ExSystolic.Grid` | Coordinate geometry and neighbor lookups |
 | `ExSystolic.Space` | Pluggable space / topology behaviour |
 | `ExSystolic.Space.Grid2D` | Default 2D rectangular space implementation |
 | `ExSystolic.Space.Graph` | Directed acyclic graph topology |
@@ -529,7 +535,7 @@ Array.new(rows: 1, cols: 2)
 [[6, 6]]
 ```
 
-The PE does not know where it is in the array (the `context` map provides `coord` but the PE may ignore it), what its neighbours are doing, or what other PEs exist. This locality is what makes systolic arrays scale.
+The PE does not know where it is in the array (the `context` map provides `coord` but the PE may ignore it), what its neighbors are doing, or what other PEs exist. This locality is what makes systolic arrays scale.
 
 ---
 

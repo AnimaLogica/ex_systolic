@@ -13,9 +13,9 @@ by local path.
 
 ## Systolic Arrays in 60 Seconds
 
-A **systolic array** is a grid of simple processors (called *processing elements* or PEs) connected by communication channels (*links*). Data flows through the array like blood through a heart -- hence the name "systolic."
+A **systolic array** is a grid of simple processors (called *processing elements* or PEs) connected by communication channels (*links*). Data moves through the array in regular pulses, one per clock tick. The name comes from *systole*, the contraction of the heart.
 
-Every PE executes the same simple operation every **clock tick**. Data arrives from neighbours, is processed, and is forwarded onward. There is no global state, no shared memory, and no coordination beyond the clock.
+Every PE executes the same simple operation every **clock tick**. Data arrives from neighbors, is processed, and is forwarded onward. There is no global state, no shared memory, and no coordination beyond the clock.
 
 This makes systolic arrays:
 
@@ -28,7 +28,7 @@ This makes systolic arrays:
 | Concept | What it is                               | ex_systolic module                                                  |
 | ------- | ---------------------------------------- | ------------------------------------------------------------------- |
 | Grid    | The coordinate geometry                  | `ExSystolic.Grid`                                                   |
-| Space   | Pluggable topology / neighbour semantics | `ExSystolic.Space` + implementations like `ExSystolic.Space.Grid2D` |
+| Space   | Pluggable topology / neighbor semantics  | `ExSystolic.Space` + implementations like `ExSystolic.Space.Grid2D` |
 | PE      | A stateful step function                 | `ExSystolic.PE` (behaviour)                                         |
 | Link    | A FIFO buffer between ports              | `ExSystolic.Link`                                                   |
 | Array   | A grid/space + PEs + links               | `ExSystolic.Array`                                                  |
@@ -192,7 +192,7 @@ inspect(Array.result_matrix(result), charlists: :as_lists)
 
 Matrix multiplication over the arithmetic semi-ring `(multiply: *, add: +)` is the foundational operation in GraphBLAS. A systolic array of MAC PEs implements exactly this semi-ring product.
 
-GraphBLAS generalises this to arbitrary semi-rings:
+GraphBLAS generalizes this to arbitrary semi-rings:
 
 * **Boolean semi-ring**: (multiply: AND, add: OR) -- reachability
 * **Tropical semi-ring**: (multiply: +, add: min) -- shortest paths

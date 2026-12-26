@@ -6,7 +6,7 @@ ports. This tutorial runs graphs tick by tick with ordinary
 [Incremental Evaluation and Epochs](incremental_evaluation_and_epochs.md).
 
 Use a graph when each node depends on particular others. A valuation
-needs a holding and a price, not a neighbour to the north. For a regular
+needs a holding and a price, not a neighbor to the north. For a regular
 layout, such as a matrix, `ExSystolic.Space.Grid2D` is simpler.
 
 Each code block continues from the one before it. The result is shown

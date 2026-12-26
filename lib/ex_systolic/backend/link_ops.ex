@@ -198,7 +198,7 @@ defmodule ExSystolic.Backend.LinkOps do
 
   Outputs with no matching link are dropped (typical for a result port
   with no outgoing link).  Writes that fail because the buffer is full
-  are also dropped (back-pressure is not modelled).
+  are also dropped (back-pressure is not modeled).
 
   Returns the updated link list.
 

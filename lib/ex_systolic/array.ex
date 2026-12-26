@@ -234,7 +234,7 @@ defmodule ExSystolic.Array do
 
   Raises `ArgumentError` if:
 
-  - a space without `all_links/1` has a neighbour on any other port,
+  - a space without `all_links/1` has a neighbor on any other port,
     because `neighbors/2` does not say which port it leads to
   - a destination port would have more than one link
   - an `ExSystolic.Space.Graph` is invalid

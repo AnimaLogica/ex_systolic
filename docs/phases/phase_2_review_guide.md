@@ -36,7 +36,7 @@ assert interp == part
 
 PEs across tile boundaries must communicate correctly.  The 4x4 GEMM
 test with 2x2 tiles exercises this: PEs at tile edges must receive
-data from neighbouring tiles.
+data from neighboring tiles.
 
 ### No cross-tile race conditions
 
